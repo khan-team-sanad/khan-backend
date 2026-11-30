@@ -1,0 +1,371 @@
+generator client {
+  provider = "prisma-client"
+  output = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+
+}
+
+// ==================== ENUMS ====================
+
+
+enum UserStatus{
+  ACTIVE 
+  BANNED
+}
+
+enum Role {
+  CUSTOMER
+  ADMIN
+  OWNER
+  TECHNICIAN
+}
+
+enum ToolUnitStatus {
+  AVAILABLE
+  RENTED
+  MAINTENANCE
+  LOST
+}
+
+enum BookingStatus {
+  CONFIRMED
+  ACTIVE
+  RETURNED
+  CANCELLED
+  INCART
+}
+
+enum RentalType {
+  HOURLY
+  DAILY
+}
+
+enum DeliveryMethod {
+  PICKUP
+  DELIVERY
+}
+
+enum ReturnMethod {
+  SELF
+  COLLECTION
+}
+
+enum CancelReason {
+  CUSTOMER_REQUEST
+  NO_SHOW
+  DELIVERY_NOT_POSSIBLE
+}
+
+enum DamageLevel {
+  NONE
+  MINOR
+  MAJOR
+}
+
+enum TechnicianAssignmentStatus {
+  OPEN
+  ACCEPTED
+  COMPLETED
+  CANCELLED
+}
+
+enum EarningStatus {
+  PENDING
+  PAID
+}
+
+enum PaymentType {
+  RENT
+  DEPOSIT
+  DEPOSIT_REFUND
+  LATE_FEE
+  PROTECTION_FEE
+  DELIVERY_FEE
+  COLLECTION_FEE
+  TECHNICIAN_FEE
+  TECHNICIAN_PAYOUT
+  OWNER_PAYOUT
+}
+
+// ==================== MODELS ====================
+
+model User {
+  id           Int      @id @default(autoincrement())
+  firstName     String
+  lastName String 
+  phone        String   @unique
+  password String
+  role         Role     @default(CUSTOMER)
+  status UserStatus @default(ACTIVE)
+  createdAt    DateTime @default(now())
+  // Relations
+  sessions Session[]
+  ownedUnits            ToolUnit[]             @relation("OwnerToolUnits")
+  customerBookings      Booking[]              @relation("CustomerBookings")
+  cancelledBookings     Booking[]              @relation("CancelledBookings")
+  handoverInspections   Inspection[]           @relation("HandoverAdmin")
+  returnInspections     Inspection[]           @relation("ReturnAdmin")
+  technicianAssignments TechnicianAssignment[] @relation("TechnicianUser")
+  ownerEarnings         OwnerEarning[]         @relation("OwnerEarnings")
+  receivedPayments      Payment[]              @relation("PaymentRecipient")
+  createdPayments       Payment[]              @relation("PaymentCreator")
+  updatedSettings       Setting[]              @relation("SettingUpdater")
+}
+
+model Session {
+  id               Int       @id @default(autoincrement())
+  userId           Int
+  refreshTokenHash String
+  deviceInfo       String?
+  ipAddress        String?   @db.VarChar(45) // يكفي لـ IPv4 و IPv6
+  revokedAt        DateTime?
+  expiresAt        DateTime
+  createdAt        DateTime  @default(now())
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Category {
+  id          Int      @id @default(autoincrement())
+  name        String   @unique
+  description String?
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  tools Tool[]
+}
+
+model Tool {
+  id             Int      @id @default(autoincrement())
+  name           String
+  description    String?
+  categoryId     Int
+  hourlyPrice    Int
+  dailyPrice     Int
+  depositAmount  Int
+  protectionFee  Int
+  technicianFee  Int      @default(0)
+  safetyVideoUrl String?
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  // Relations
+  category     Category      @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  units        ToolUnit[]
+  images       ToolImage[]
+  packageTools PackageTool[]
+  bookingItems BookingItem[]
+}
+
+model ToolUnit {
+  id                  Int            @id @default(autoincrement())
+  toolId              Int
+  code                String         @unique
+  status              ToolUnitStatus @default(AVAILABLE)
+  ownerId             Int?
+  ownerCommissionRate Decimal?       @db.Decimal(5, 2)
+  createdAt           DateTime       @default(now())
+
+  // Relations
+  tool         Tool          @relation(fields: [toolId], references: [id], onDelete: Cascade)
+  owner        User?         @relation("OwnerToolUnits", fields: [ownerId], references: [id], onDelete: SetNull)
+  bookingItems BookingItem[]
+}
+
+model ToolImage {
+  id        Int     @id @default(autoincrement())
+  toolId    Int
+  imageUrl  String
+  isPrimary Boolean @default(false)
+
+  // Relations
+  tool Tool @relation(fields: [toolId], references: [id], onDelete: Cascade)
+}
+
+
+
+model Package {
+  id          Int      @id @default(autoincrement())
+  name        String
+  description String?
+  imageUrl    String?
+  hourlyPrice Int
+  dailyPrice  Int
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  packageTools    PackageTool[]
+  bookingPackages BookingPackage[]
+  bookingItems    BookingItem[]
+}
+
+model PackageTool {
+  packageId Int
+  toolId    Int
+  quantity  Int @default(1)
+
+  // Relations
+  package Package @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  tool    Tool    @relation(fields: [toolId], references: [id], onDelete: Restrict)
+
+  @@id([packageId, toolId])
+}
+
+model Booking {
+  id                Int            @id @default(autoincrement())
+  code              String         @unique
+  customerId        Int
+  status            BookingStatus  @default(CONFIRMED)
+  rentalType        RentalType
+  startTime         DateTime
+  endTime           DateTime
+  deliveryMethod    DeliveryMethod
+  returnMethod      ReturnMethod
+  rentalTotal       Int
+  cancelledAt       DateTime?
+  cancelReason      CancelReason?
+  cancelledByUserId Int?
+  createdAt         DateTime       @default(now())
+
+  // Relations
+  customer             User                  @relation("CustomerBookings", fields: [customerId], references: [id], onDelete: Restrict)
+  cancelledByUser      User?                 @relation("CancelledBookings", fields: [cancelledByUserId], references: [id], onDelete: SetNull)
+  delivery             BookingDelivery?
+  bookingPackages      BookingPackage[]
+  bookingItems         BookingItem[]
+  technicianAssignment TechnicianAssignment?
+  payments             Payment[]
+}
+
+model BookingDelivery {
+  id               Int     @id @default(autoincrement())
+  bookingId        Int     @unique
+  addressText      String
+  latitude         Decimal @db.Decimal(10, 7)
+  longitude        Decimal @db.Decimal(10, 7)
+  deliveryAmount   Int     @default(0)
+  collectionAmount Int     @default(0)
+  driverName       String?
+  driverPhone      String?
+
+  // Relations
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+}
+
+model BookingPackage {
+  id                    Int @id @default(autoincrement())
+  bookingId             Int
+  packageId             Int
+  packagePriceAtBooking Int
+
+  // Relations
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  package Package @relation(fields: [packageId], references: [id], onDelete: Restrict)
+
+  @@unique([bookingId, packageId])
+}
+
+model BookingItem {
+  id                     Int          @id @default(autoincrement())
+  bookingId              Int
+  toolId                 Int
+  toolUnitId             Int?
+  packageId              Int?
+  hourlyPriceAtBooking   Int
+  dailyPriceAtBooking    Int
+  priceAtBooking         Int
+  depositAmountAtBooking Int
+  protectionFeeAtBooking Int          @default(0)
+  damageLevel            DamageLevel?
+  actualReturnTime       DateTime?
+
+  // Relations
+  booking      Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  tool         Tool          @relation(fields: [toolId], references: [id], onDelete: Restrict)
+  toolUnit     ToolUnit?     @relation(fields: [toolUnitId], references: [id], onDelete: Restrict)
+  package      Package?      @relation(fields: [packageId], references: [id], onDelete: SetNull)
+  inspection   Inspection?
+  ownerEarning OwnerEarning?
+}
+
+model Inspection {
+  id               Int       @id @default(autoincrement())
+  bookingItemId    Int       @unique
+  handoverImageUrl String
+  handoverNotes    String?
+  handoverAdminId  Int
+  handoverAt       DateTime  @default(now())
+  returnImageUrl   String?
+  returnNotes      String?
+  returnAdminId    Int?
+  returnAt         DateTime?
+
+  // Relations
+  bookingItem   BookingItem @relation(fields: [bookingItemId], references: [id], onDelete: Cascade)
+  handoverAdmin User        @relation("HandoverAdmin", fields: [handoverAdminId], references: [id], onDelete: Restrict)
+  returnAdmin   User?       @relation("ReturnAdmin", fields: [returnAdminId], references: [id], onDelete: Restrict)
+}
+
+model TechnicianAssignment {
+  id                      Int                        @id @default(autoincrement())
+  bookingId               Int                        @unique
+  technicianId            Int?
+  technicianFee           Int
+  commissionRateAtBooking Decimal                    @db.Decimal(5, 2)
+  status                  TechnicianAssignmentStatus @default(OPEN)
+  acceptedAt              DateTime?
+  completedAt             DateTime?
+  createdAt               DateTime                   @default(now())
+
+  // Relations
+  booking    Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  technician User?   @relation("TechnicianUser", fields: [technicianId], references: [id], onDelete: SetNull)
+}
+
+model OwnerEarning {
+  id                      Int           @id @default(autoincrement())
+  ownerId                 Int
+  bookingItemId           Int           @unique
+  amount                  Int
+  commissionRateAtBooking Decimal       @db.Decimal(5, 2)
+  status                  EarningStatus @default(PENDING)
+  paidAt                  DateTime?
+  createdAt               DateTime      @default(now())
+
+  // Relations
+  owner       User        @relation("OwnerEarnings", fields: [ownerId], references: [id], onDelete: Restrict)
+  bookingItem BookingItem @relation(fields: [bookingItemId], references: [id], onDelete: Cascade)
+}
+
+model Payment {
+  id               Int         @id @default(autoincrement())
+  bookingId        Int?
+  recipientUserId  Int?
+  type             PaymentType
+  amount           Int
+  createdByAdminId Int
+  createdAt        DateTime    @default(now())
+
+  // Relations
+  booking        Booking? @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  recipientUser  User?    @relation("PaymentRecipient", fields: [recipientUserId], references: [id], onDelete: Restrict)
+  createdByAdmin User     @relation("PaymentCreator", fields: [createdByAdminId], references: [id], onDelete: Restrict)
+}
+
+model Setting {
+  key              String   @id
+  value            Int
+  updatedAt        DateTime @updatedAt
+  updatedByAdminId Int
+
+  // Relations
+  updatedByAdmin User @relation("SettingUpdater", fields: [updatedByAdminId], references: [id], onDelete: Restrict)
+}
