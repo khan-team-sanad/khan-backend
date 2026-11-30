@@ -2,7 +2,7 @@ import { Injectable, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service.js';
 import * as bcrypt from 'bcrypt';
-import { userStatus } from '../common/enums/userStatus.js';
+import { userStatus } from '../common/enums/user_status.js';
 
 @Injectable()
 export class SeedService implements OnModuleInit {

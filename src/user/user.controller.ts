@@ -4,8 +4,8 @@ import { UpdateUserDto } from './dto/update-user.dto.js';
 import { CurrentUser } from '../common/decoraters/user.decorater.js';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import { RolesGuard } from '../common/guards/guards.roles.js';
-import { Roles } from '../common/decoraters/Roles.decorater.js';
-import { enumRoles } from '../common/enums/enumRoles.js';
+import { Roles } from '../common/decoraters/roles.decorater.js';
+import { enumRoles } from '../common/enums/enum_Roles.js';
 import { CreateUserByAdminDto } from './dto/create-user-byAdmin.js';
 
 @UseGuards(JwtAuthGuard, RolesGuard)

@@ -15,7 +15,7 @@ import { createHash } from 'crypto';
 import { CreateUserDto } from '../user/dto/create-user.dto.js';
 import { UserService } from '../user/user.service.js';
 import { OtpService } from '../otp/otp.service.js';
-import { userStatus } from '../common/enums/userStatus.js';
+import { userStatus } from '../common/enums/user_status.js';
 import { VerifyOtpDto } from './Dtos/verifyOtpDto.js';
 
 interface PendingUser {
