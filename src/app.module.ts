@@ -8,6 +8,7 @@ import { CacheModule } from '@nestjs/cache-manager';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 import { OtpModule } from './otp/otp.module.js';
+import { CategoryModule } from './category/category.module.js';
 
 @Module({
   imports: [
@@ -19,6 +20,7 @@ import { OtpModule } from './otp/otp.module.js';
     AuthModule,
     SeedModule,
     OtpModule,
+    CategoryModule,
   ],
   controllers: [],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

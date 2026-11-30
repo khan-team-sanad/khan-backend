@@ -193,11 +193,12 @@ model ToolImage {
 
 model Package {
   id          Int      @id @default(autoincrement())
-  name        String
+  name        String   @unique
   description String?
   imageUrl    String?
   hourlyPrice Int
   dailyPrice  Int
+  isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
