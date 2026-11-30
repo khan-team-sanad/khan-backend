@@ -30,9 +30,9 @@ export class CreateUserByAdminDto {
   password: string;
 
   @IsEnum(EnumRoles)
-  @IsIn([EnumRoles.OWNER, EnumRoles.TECHNICIAN, EnumRoles.ADMIN], {
+  @IsIn([EnumRoles.OWNER , EnumRoles.TECHNICIAN , EnumRoles.ADMIN] ,  {
     message: 'الدور المسموح به هو فني أو صاحب أداة فقط',
   })
-  role: EnumRoles.OWNER | EnumRoles.TECHNICIAN | EnumRoles.ADMIN
+  role : EnumRoles.OWNER | EnumRoles.TECHNICIAN | EnumRoles.ADMIN
 
 }

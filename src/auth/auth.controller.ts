@@ -10,7 +10,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { AuthService } from './auth.service.js';
-import { LoginDto } from './Dtos/Login.dto.js';
+
 import { CurrentUser } from '../common/decoraters/user.decorater.js';
 import { JwtAuthGuard } from './jwt-auth.guard.js';
 import { CreateUserDto } from '../user/dto/create-user.dto.js';
@@ -19,10 +19,11 @@ import { RolesGuard } from '../common/guards/guards.roles.js';
 import { Roles } from '../common/decoraters/roles.decorater.js';
 import { EnumRoles } from '../common/enums/enum_Roles.js';
 import { Throttle } from '@nestjs/throttler';
-import { ForgotPasswordDto } from './Dtos/forgotPasswordDto.js';
-import { VerifyOtpDto } from './Dtos/verifyOtpDto.js';
-import { RefreshTokenDto } from './Dtos/refreshTokenDto.js';
-import { ResetPasswordDto } from './Dtos/resetPassworddto.js';
+import { VerifyOtpDto } from './dto/verifyOtpDto.js';
+import { LoginDto } from './dto/Login.dto.js';
+import { RefreshTokenDto } from './dto/refreshTokenDto.js';
+import { ForgotPasswordDto } from './dto/forgotPasswordDto.js';
+import { ResetPasswordDto } from './dto/resetPassworddto.js';
 
 
 @Controller('auth')
