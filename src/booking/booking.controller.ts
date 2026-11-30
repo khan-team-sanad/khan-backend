@@ -2,8 +2,8 @@ import { Controller, Get, Post, Body, Patch, Param, Delete } from '@nestjs/commo
 import { BookingService } from './booking.service.js';
 import { CreateBookingDto } from './dto/create-booking.dto.js';
 import { UpdateBookingDto } from './dto/update-booking.dto.js';
-import { BookingStatus } from '../common/enums/BookingStatus.js';
-import { CancelReason } from '../common/enums/CancelReason.js';
+import { BookingStatus } from '../common/enums/booking_status.js';
+import { CancelReason } from '../common/enums/cancel_reason.js';
 import { BookingItemToolDto } from './dto/create-booking.dto.js';
 
 @Controller('booking')

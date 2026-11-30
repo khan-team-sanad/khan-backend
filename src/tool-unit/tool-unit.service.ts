@@ -2,7 +2,7 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateToolUnitDto } from './dto/create-tool-unit.dto.js';
 import { UpdateToolUnitDto } from './dto/update-tool-unit.dto.js';
-import { ToolUnitStatus } from '../common/enums/ToolUnitStatus.js';
+import { ToolUnitStatus } from '../common/enums/toolUnit_status.js';
 
 @Injectable()
 export class ToolUnitService {

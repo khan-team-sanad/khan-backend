@@ -2,7 +2,7 @@ import { ConflictException, Injectable, NotFoundException, BadRequestException }
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateTechnicianAssignmentDto } from './dto/create-technician-assignment.dto.js';
 import { UpdateTechnicianAssignmentDto } from './dto/update-technician-assignment.dto.js';
-import { TechnicianAssignmentStatus } from '../common/enums/TechnicianAssignmentStatus.js';
+import { TechnicianAssignmentStatus } from '../common/enums/technician_assignment_status.js';
 
 @Injectable()
 export class TechnicianAssignmentService {

@@ -6,7 +6,7 @@ import {
   Matches,
   MinLength,
 } from 'class-validator';
-import { enumRoles } from '../../common/enums/enum_Roles.js';
+import { EnumRoles } from '../../common/enums/enum_Roles.js';
 
 
 export class CreateUserByAdminDto {
@@ -29,10 +29,10 @@ export class CreateUserByAdminDto {
   @MinLength(8)
   password: string;
 
-  @IsEnum(enumRoles)
-  @IsIn([enumRoles.OWNER , enumRoles.TECHNICIAN , enumRoles.ADMIN] ,  {
+  @IsEnum(EnumRoles)
+  @IsIn([EnumRoles.OWNER, EnumRoles.TECHNICIAN, EnumRoles.ADMIN], {
     message: 'الدور المسموح به هو فني أو صاحب أداة فقط',
   })
-  role : enumRoles.OWNER | enumRoles.TECHNICIAN | enumRoles.ADMIN
+  role: EnumRoles.OWNER | EnumRoles.TECHNICIAN | EnumRoles.ADMIN
 
 }

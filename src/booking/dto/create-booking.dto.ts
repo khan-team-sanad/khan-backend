@@ -1,9 +1,9 @@
 import { IsEnum, IsInt, IsOptional, IsString, IsDate, Min, ValidateNested, IsArray, IsDateString } from 'class-validator';
 import { Type } from 'class-transformer';
-import { BookingStatus } from '../../common/enums/BookingStatus.js';
-import { RentalType } from '../../common/enums/RentalType.js';
-import { DeliveryMethod } from '../../common/enums/DeliveryMethod.js';
-import { ReturnMethod } from '../../common/enums/ReturnMethod.js';
+import { BookingStatus } from '../../common/enums/booking_status.js';
+import { RentalType } from '../../common/enums/rental_type.js';
+import { DeliveryMethod } from '../../common/enums/delivery_method.js';
+import { ReturnMethod } from '../../common/enums/return_method.js';
 
 class BookingPackageItemDto {
   @IsInt()

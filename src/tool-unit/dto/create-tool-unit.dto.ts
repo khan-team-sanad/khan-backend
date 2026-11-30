@@ -1,6 +1,6 @@
 import { IsString, IsOptional, IsInt, Min, IsEnum, MaxLength } from 'class-validator';
 import { Type } from 'class-transformer';
-import { ToolUnitStatus } from '../../common/enums/ToolUnitStatus.js';
+import { ToolUnitStatus } from '../../common/enums/toolUnit_status.js';
 
 export class CreateToolUnitDto {
   @IsInt()

@@ -6,7 +6,6 @@ import {
   Matches,
   MinLength,
 } from 'class-validator';
-import { enumRoles } from '../../common/enums/enum_Roles.js';
 
 
 export class CreateUserDto {

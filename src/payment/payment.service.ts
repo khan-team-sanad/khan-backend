@@ -2,7 +2,7 @@ import { Injectable, NotFoundException, BadRequestException } from '@nestjs/comm
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreatePaymentDto } from './dto/create-payment.dto.js';
 import { UpdatePaymentDto } from './dto/update-payment.dto.js';
-import { PaymentType } from '../common/enums/PaymentType.js';
+import { PaymentType } from '../common/enums/payment_type.js';
 
 @Injectable()
 export class PaymentService {

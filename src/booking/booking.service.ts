@@ -2,8 +2,8 @@ import { ConflictException, Injectable, NotFoundException, BadRequestException }
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateBookingDto } from './dto/create-booking.dto.js';
 import { UpdateBookingDto } from './dto/update-booking.dto.js';
-import { BookingStatus } from '../common/enums/BookingStatus.js';
-import { CancelReason } from '../common/enums/CancelReason.js';
+import { BookingStatus } from '../common/enums/booking_status.js';
+import { CancelReason } from '../common/enums/cancel_reason.js';
 import { BookingItemToolDto } from './dto/create-booking.dto.js';
 
 @Injectable()

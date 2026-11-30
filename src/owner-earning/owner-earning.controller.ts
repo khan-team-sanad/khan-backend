@@ -1,6 +1,6 @@
 import { Controller, Get, Post, Body, Patch, Param, Query } from '@nestjs/common';
 import { OwnerEarningService } from './owner-earning.service.js';
-import { EarningStatus } from '../common/enums/EarningStatus.js';
+import { EarningStatus } from '../common/enums/earning_status.js';
 
 @Controller('owner-earning')
 export class OwnerEarningController {

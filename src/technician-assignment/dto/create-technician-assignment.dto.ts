@@ -1,6 +1,6 @@
 import { IsInt, IsOptional, Min, IsEnum, MaxLength } from 'class-validator';
 import { Type } from 'class-transformer';
-import { TechnicianAssignmentStatus } from '../../common/enums/TechnicianAssignmentStatus.js';
+import { TechnicianAssignmentStatus } from '../../common/enums/technician_assignment_status.js';
 
 export class CreateTechnicianAssignmentDto {
   @IsInt()

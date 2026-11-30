@@ -17,7 +17,7 @@ import { CreateUserDto } from '../user/dto/create-user.dto.js';
 import type { Request } from 'express';
 import { RolesGuard } from '../common/guards/guards.roles.js';
 import { Roles } from '../common/decoraters/roles.decorater.js';
-import { enumRoles } from '../common/enums/enum_Roles.js';
+import { EnumRoles } from '../common/enums/enum_Roles.js';
 import { Throttle } from '@nestjs/throttler';
 import { ForgotPasswordDto } from './Dtos/forgotPasswordDto.js';
 import { VerifyOtpDto } from './Dtos/verifyOtpDto.js';
@@ -91,14 +91,14 @@ export class AuthController {
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(enumRoles.ADMIN)
+  @Roles(EnumRoles.ADMIN)
   @Patch('block/:id')
   blockUser(@Param('id', ParseIntPipe) id: number) {
     return this.authService.blockUser(id);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(enumRoles.ADMIN)
+  @Roles(EnumRoles.ADMIN)
   @Patch('unban/:id')
   unbanUser(@Param('id', ParseIntPipe) id: number) {
     return this.authService.unban(id);

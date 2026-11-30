@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { EarningStatus } from '../common/enums/EarningStatus.js';
+import { EarningStatus } from '../common/enums/earning_status.js';
 
 @Injectable()
 export class OwnerEarningService {

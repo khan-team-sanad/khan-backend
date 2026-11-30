@@ -1,5 +1,5 @@
 import { IsInt, IsOptional, Min, IsEnum, MaxLength, IsDateString } from 'class-validator';
-import { PaymentType } from '../../common/enums/PaymentType.js';
+import { PaymentType } from '../../common/enums/payment_type.js';
 
 export class CreatePaymentDto {
   @IsOptional()

@@ -2,7 +2,7 @@ import { Controller, Get, Post, Body, Patch, Param, Delete } from '@nestjs/commo
 import { ToolUnitService } from './tool-unit.service.js';
 import { CreateToolUnitDto } from './dto/create-tool-unit.dto.js';
 import { UpdateToolUnitDto } from './dto/update-tool-unit.dto.js';
-import { ToolUnitStatus } from '../common/enums/ToolUnitStatus.js';
+import { ToolUnitStatus } from '../common/enums/toolUnit_status.js';
 
 @Controller('tool-unit')
 export class ToolUnitController {

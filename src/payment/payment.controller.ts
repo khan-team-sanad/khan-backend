@@ -2,7 +2,7 @@ import { Controller, Get, Post, Body, Patch, Param, Query } from '@nestjs/common
 import { PaymentService } from './payment.service.js';
 import { CreatePaymentDto } from './dto/create-payment.dto.js';
 import { UpdatePaymentDto } from './dto/update-payment.dto.js';
-import { PaymentType } from '../common/enums/PaymentType.js';
+import { PaymentType } from '../common/enums/payment_type.js';
 
 @Controller('payment')
 export class PaymentController {

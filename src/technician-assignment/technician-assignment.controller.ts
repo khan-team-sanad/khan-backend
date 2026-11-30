@@ -2,7 +2,7 @@ import { Controller, Get, Post, Body, Patch, Param, Delete } from '@nestjs/commo
 import { TechnicianAssignmentService } from './technician-assignment.service.js';
 import { CreateTechnicianAssignmentDto } from './dto/create-technician-assignment.dto.js';
 import { UpdateTechnicianAssignmentDto } from './dto/update-technician-assignment.dto.js';
-import { TechnicianAssignmentStatus } from '../common/enums/TechnicianAssignmentStatus.js';
+import { TechnicianAssignmentStatus } from '../common/enums/technician_assignment_status.js';
 
 @Controller('technician-assignment')
 export class TechnicianAssignmentController {

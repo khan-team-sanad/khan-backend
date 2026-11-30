@@ -1,6 +1,6 @@
 import { IsInt, IsOptional, Min, IsEnum } from 'class-validator';
 import { Type } from 'class-transformer';
-import { EarningStatus } from '../../common/enums/EarningStatus.js';
+import { EarningStatus } from '../../common/enums/earning_status.js';
 
 export class CreateOwnerEarningDto {
   @IsInt()
