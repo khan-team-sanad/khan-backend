@@ -1,7 +1,7 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateUserDto } from './dto/create-user.dto.js';
-import { enumRoles } from '../common/enums/enum_Roles.js';
+import { EnumRoles } from '../common/enums/enum_Roles.js';
 import { CreateUserByAdminDto } from './dto/create-user-byAdmin.js';
 import * as bcrypt from 'bcrypt';
 import { UpdateUserDto } from './dto/update-user.dto.js';
@@ -28,7 +28,7 @@ export class UserService {
   async createUser(d: CreateUserDto) {
     try {
       return await this.prisma.user.create({
-        data: { ...d, role: enumRoles.CUSTOMER },
+        data: { ...d, role: EnumRoles.CUSTOMER },
         omit: { password: true },
       });
     } catch (e) {

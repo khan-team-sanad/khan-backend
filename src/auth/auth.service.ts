@@ -9,14 +9,15 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../prisma/prisma.service.js';
 import * as bcrypt from 'bcrypt';
-import { LoginDto } from './Dtos/Login.dto.js';
 import { ConfigService } from '@nestjs/config';
 import { createHash } from 'crypto';
 import { CreateUserDto } from '../user/dto/create-user.dto.js';
 import { UserService } from '../user/user.service.js';
 import { OtpService } from '../otp/otp.service.js';
 import { userStatus } from '../common/enums/user_status.js';
-import { VerifyOtpDto } from './Dtos/verifyOtpDto.js';
+import { VerifyOtpDto } from './dto/verifyOtpDto.js';
+import { LoginDto } from './dto/Login.dto.js';
+
 
 interface PendingUser {
   firstName: string;
