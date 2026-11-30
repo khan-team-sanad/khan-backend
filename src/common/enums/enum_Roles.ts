@@ -1,4 +1,4 @@
-export enum enumRoles {
+export enum EnumRoles {
   CUSTOMER = 'CUSTOMER',
   ADMIN = 'ADMIN',
   OWNER = 'OWNER',

@@ -1,7 +1,7 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateUserDto } from './dto/create-user.dto.js';
-import { enumRoles } from '../common/enums/enumRoles.js';
+import { enumRoles } from '../common/enums/enum_Roles.js';
 import { CreateUserByAdminDto } from './dto/create-user-byAdmin.js';
 import * as bcrypt from 'bcrypt';
 import { UpdateUserDto } from './dto/update-user.dto.js';
