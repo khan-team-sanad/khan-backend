@@ -10,11 +10,9 @@
     "src/owner-earning",
     "src/technician-assignment",
     "src/package",
-    "src/setting" , 
-    "src/tool" , 
+    "src/setting" ,  
     "src/booking" , 
     "src/booking-delivery",
     "src/booking-package" , 
-    "src/tool-image" , 
-    "src/tool-unit"] , 
+  ] , 
 }

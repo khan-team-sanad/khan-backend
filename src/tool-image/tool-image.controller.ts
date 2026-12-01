@@ -1,34 +1,52 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Patch,
+  Delete,
+  Param,
+  ParseIntPipe,
+  UploadedFiles,
+  UseGuards,
+  BadRequestException,
+} from '@nestjs/common';
 import { ToolImageService } from './tool-image.service.js';
-import { CreateToolImageDto } from './dto/create-tool-image.dto.js';
-import { UpdateToolImageDto } from './dto/update-tool-image.dto.js';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
+import { RolesGuard } from '../common/guards/guards.roles.js';
+import { Roles } from '../common/decoraters/roles.decorater.js';
+import { EnumRoles } from '../common/enums/enum_Roles.js';
+import { UploadFiles } from '../common/decoraters/upload-files.decorater.js';
 
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(EnumRoles.ADMIN)
 @Controller('tool-image')
 export class ToolImageController {
   constructor(private readonly toolImageService: ToolImageService) {}
 
-  @Post()
-  create(@Body() createToolImageDto: CreateToolImageDto) {
-    return this.toolImageService.create(createToolImageDto);
+  @Post(':toolId')
+  @UploadFiles({
+    fieldName: 'images',
+    folder: 'tools',
+    allowedTypes: ['image/jpeg', 'image/png', 'image/webp'],
+    maxSizeMB: 5,
+    maxCount: 5,
+  })
+  uploadImages(
+    @Param('toolId', ParseIntPipe) toolId: number,
+    @UploadedFiles() files: Express.Multer.File[],
+  ) {
+    if (!files || files.length === 0) {
+      throw new BadRequestException('يجب رفع صورة واحدة على الأقل');
+    }
+    return this.toolImageService.createMany(toolId, files);
   }
 
-  @Get()
-  findAll() {
-    return this.toolImageService.findAll();
-  }
-
-  @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.toolImageService.findOne(+id);
-  }
-
-  @Patch(':id')
-  update(@Param('id') id: string, @Body() updateToolImageDto: UpdateToolImageDto) {
-    return this.toolImageService.update(+id, updateToolImageDto);
+  @Patch(':id/primary')
+  setPrimary(@Param('id', ParseIntPipe) id: number) {
+    return this.toolImageService.setPrimary(id);
   }
 
   @Delete(':id')
-  remove(@Param('id') id: string) {
-    return this.toolImageService.remove(+id);
+  remove(@Param('id', ParseIntPipe) id: number) {
+    return this.toolImageService.remove(id);
   }
 }

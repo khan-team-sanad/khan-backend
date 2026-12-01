@@ -136,7 +136,7 @@ model Category {
   name        String   @unique
   description String?
   updatedAt   DateTime @updatedAt
-
+  createdAt  DateTime @default(now())
   // Relations
   tools Tool[]
 }
@@ -149,10 +149,10 @@ model Tool {
   hourlyPrice    Int
   dailyPrice     Int
   depositAmount  Int
-  protectionFee  Int
   technicianFee  Int      @default(0)
   safetyVideoUrl String?
   isActive       Boolean  @default(true)
+  availableUnits Int      @default(1)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 

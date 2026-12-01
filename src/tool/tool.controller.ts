@@ -1,55 +1,111 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Patch,
+  Param,
+  Query,
+  UseGuards,
+  ParseIntPipe,
+  UploadedFile,
+  BadRequestException,
+} from '@nestjs/common';
 import { ToolService } from './tool.service.js';
 import { CreateToolDto } from './dto/create-tool.dto.js';
 import { UpdateToolDto } from './dto/update-tool.dto.js';
-import { CreateToolImageDto } from '../tool-image/dto/create-tool-image.dto.js';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
+import { RolesGuard } from '../common/guards/guards.roles.js';
+import { Roles } from '../common/decoraters/roles.decorater.js';
+import { UploadFile } from '../common/decoraters/upload_file.decorater.js';
+import { EnumRoles } from '../common/enums/enum_Roles.js';
+import { FilterToolDto } from './dto/filter-tool.dto.js';
+import { AdminFilterToolDto } from './dto/admin-filter.dto.js';
 
-@Controller('tool')
+@Controller('tools')
 export class ToolController {
-  constructor(private readonly toolService: ToolService) {}
+  constructor(private readonly toolService: ToolService) { }
 
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(EnumRoles.ADMIN)
+  @UploadFile({
+    fieldName: 'image',
+    folder: 'tools/images',
+    allowedTypes: ['image/jpeg', 'image/png', 'image/webp'],
+    maxSizeMB: 5,
+  })
   @Post()
-  create(@Body() createToolDto: CreateToolDto) {
-    return this.toolService.create(createToolDto);
+  create(
+    @Body() createToolDto: CreateToolDto,
+    @UploadedFile() image: Express.Multer.File,
+  ) {
+    if (!image) {
+      throw new BadRequestException('صورة الأداة مطلوبة');
+    }
+
+    const imageUrl = `uploads/tools/images/${image.filename}`;
+    return this.toolService.create(createToolDto, imageUrl);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(EnumRoles.ADMIN)
+  @Patch(':id/safety-video')
+  @UploadFile({
+    fieldName: 'video',
+    folder: 'tools/videos',
+    allowedTypes: ['video/mp4', 'video/webm', 'video/quicktime'],
+    maxSizeMB: 50,
+  })
+  uploadSafetyVideo(
+    @Param('id', ParseIntPipe) id: number,
+    @UploadedFile() file: Express.Multer.File,
+  ) {
+    if (!file) {
+      throw new BadRequestException('يرجى إرفاق ملف الفيديو');
+    }
+
+    const videoUrl = `uploads/tools/videos/${file.filename}`;
+    return this.toolService.uploadSafetyVideo(id, videoUrl);
   }
 
   @Get()
-  findAll() {
-    return this.toolService.findAll();
+  findAll(@Query() query: FilterToolDto) {
+    return this.toolService.findAll(query);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(EnumRoles.ADMIN)
+  @Get('admin')
+  findAllForAdmin(@Query() query: AdminFilterToolDto) {
+    return this.toolService.findAllForAdmin(query);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(EnumRoles.ADMIN)
+  @Get('admin/:id')
+  findOneForAdmin(@Param('id', ParseIntPipe) id: number) {
+    return this.toolService.findOneForAdmin(id);
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.toolService.findOne(+id);
+  findOne(@Param('id', ParseIntPipe) id: number) {
+    return this.toolService.findOne(id);
   }
 
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(EnumRoles.ADMIN)
   @Patch(':id')
-  update(@Param('id') id: string, @Body() updateToolDto: UpdateToolDto) {
-    return this.toolService.update(+id, updateToolDto);
+  update(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() updateToolDto: UpdateToolDto,
+  ) {
+    return this.toolService.update(id, updateToolDto);
   }
 
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(EnumRoles.ADMIN)
   @Patch(':id/toggle-active')
-  toggleActive(@Param('id') id: string) {
-    return this.toolService.toggleActive(+id);
-  }
-
-  @Post(':id/images')
-  addImage(@Param('id') id: string, @Body() createToolImageDto: CreateToolImageDto) {
-    return this.toolService.addImage(+id, createToolImageDto);
-  }
-
-  @Delete(':toolId/images/:imageId')
-  deleteImage(@Param('toolId') toolId: string, @Param('imageId') imageId: string) {
-    return this.toolService.deleteImage(+toolId, +imageId);
-  }
-
-  @Patch(':toolId/images/:imageId/set-primary')
-  setPrimaryImage(@Param('toolId') toolId: string, @Param('imageId') imageId: string) {
-    return this.toolService.setPrimaryImage(+toolId, +imageId);
-  }
-
-  @Delete(':id')
-  remove(@Param('id') id: string) {
-    return this.toolService.remove(+id);
+  toggleActive(@Param('id', ParseIntPipe) id: number) {
+    return this.toolService.toggleActive(id);
   }
 }

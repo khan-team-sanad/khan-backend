@@ -9,6 +9,9 @@ import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 import { OtpModule } from './otp/otp.module.js';
 import { CategoryModule } from './category/category.module.js';
+import { ToolModule } from './tool/tool.module.js';
+import { ToolUnitModule } from './tool-unit/tool-unit.module.js';
+import { ToolImageModule } from './tool-image/tool-image.module.js';
 
 @Module({
   imports: [
@@ -21,6 +24,9 @@ import { CategoryModule } from './category/category.module.js';
     SeedModule,
     OtpModule,
     CategoryModule,
+    ToolModule,
+    ToolUnitModule,
+    ToolImageModule,
   ],
   controllers: [],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

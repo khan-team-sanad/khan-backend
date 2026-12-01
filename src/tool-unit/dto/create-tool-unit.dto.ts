@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsInt, Min, IsEnum, MaxLength } from 'class-validator';
+import { IsString, IsOptional, IsInt, Min, IsEnum, MaxLength, IsNumber } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ToolUnitStatus } from '../../common/enums/toolUnit_status.js';
 
@@ -10,10 +10,6 @@ export class CreateToolUnitDto {
   @IsString()
   @MaxLength(50)
   code: string;
-
-  @IsOptional()
-  @IsEnum(ToolUnitStatus)
-  status?: ToolUnitStatus = ToolUnitStatus.AVAILABLE;
 
   @IsOptional()
   @IsInt()

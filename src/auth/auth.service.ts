@@ -176,7 +176,7 @@ export class AuthService {
         { id: user.id, role: user.role, sid },
         {
           secret: this.configService.getOrThrow<string>('JWT_SECRET'),
-          expiresIn: '10m',
+          expiresIn: '1h',
         },
       ),
       this.jwtService.signAsync(

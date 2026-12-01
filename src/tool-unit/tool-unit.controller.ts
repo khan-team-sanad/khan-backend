@@ -1,9 +1,23 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Patch,
+  Param,
+  ParseIntPipe,
+  UseGuards,
+} from '@nestjs/common';
 import { ToolUnitService } from './tool-unit.service.js';
 import { CreateToolUnitDto } from './dto/create-tool-unit.dto.js';
 import { UpdateToolUnitDto } from './dto/update-tool-unit.dto.js';
-import { ToolUnitStatus } from '../common/enums/toolUnit_status.js';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
+import { RolesGuard } from '../common/guards/guards.roles.js';
+import { Roles } from '../common/decoraters/roles.decorater.js';
+import { EnumRoles } from '../common/enums/enum_Roles.js';
 
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(EnumRoles.ADMIN)
 @Controller('tool-unit')
 export class ToolUnitController {
   constructor(private readonly toolUnitService: ToolUnitService) {}
@@ -19,22 +33,16 @@ export class ToolUnitController {
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.toolUnitService.findOne(+id);
+  findOne(@Param('id', ParseIntPipe) id: number) {
+    return this.toolUnitService.findOne(id);
   }
 
   @Patch(':id')
-  update(@Param('id') id: string, @Body() updateToolUnitDto: UpdateToolUnitDto) {
-    return this.toolUnitService.update(+id, updateToolUnitDto);
+  update(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() updateToolUnitDto: UpdateToolUnitDto,
+  ) {
+    return this.toolUnitService.update(id, updateToolUnitDto);
   }
 
-  @Patch(':id/status')
-  updateStatus(@Param('id') id: string, @Body() body: { status: ToolUnitStatus }) {
-    return this.toolUnitService.updateStatus(+id, body.status);
-  }
-
-  @Delete(':id')
-  remove(@Param('id') id: string) {
-    return this.toolUnitService.remove(+id);
-  }
 }
