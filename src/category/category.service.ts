@@ -5,19 +5,20 @@ import { UpdateCategoryDto } from './dto/update-category.dto.js';
 
 @Injectable()
 export class CategoryService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) { }
 
   async create(d: CreateCategoryDto) {
-    try {
-      return await this.prisma.category.create({
-        data: d,
-      });
-    } catch (e) {
-      if ((e as { code?: string }).code === 'P2002') {
-        throw new ConflictException('الفئة موجودة مسبقاً');
-      }
-      throw e;
+    const existing = await this.prisma.category.findUnique({
+      where: { name: d.name },
+    });
+
+    if (existing) {
+      throw new ConflictException('الفئة موجودة مسبقاً');
     }
+
+    return await this.prisma.category.create({
+      data: d,
+    });
   }
 
   async findAll() {
@@ -39,26 +40,50 @@ export class CategoryService {
   }
 
   async update(id: number, d: UpdateCategoryDto) {
-    await this.findOne(id);
+    const category = await this.prisma.category.findUnique({
+      where: { id },
+    });
 
-    try {
-      return await this.prisma.category.update({
-        where: { id },
-        data: { ...d },
+    if (!category) {
+      throw new NotFoundException(`Category with ID ${id} not found`);
+    }
+
+    if (d.name) {
+      const existing = await this.prisma.category.findFirst({
+        where: {
+          name: d.name,
+          id: { not: id },
+        },
       });
-    } catch (e) {
-      if ((e as { code?: string }).code === 'P2002') {
+
+      if (existing) {
         throw new ConflictException('الفئة موجودة مسبقاً');
       }
-      throw e;
     }
+
+    return await this.prisma.category.update({
+      where: { id },
+      data: d,
+    });
   }
 
   async remove(id: number) {
     await this.findOne(id);
 
-    return this.prisma.category.delete({
+    const toolsCount = await this.prisma.tool.count({
+      where: { categoryId: id },
+    });
+
+    if (toolsCount > 0) {
+      throw new ConflictException('لا يمكن حذف الفئة لوجود أدوات مرتبطة بها');
+    }
+
+    await this.prisma.category.delete({
       where: { id },
     });
+
+    return {
+      message: 'Deleted successfully',
+    };
   }
 }

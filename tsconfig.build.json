@@ -4,5 +4,17 @@
     "rootDir": "./src"
   },
   "include": ["src"],
-  "exclude": ["node_modules", "test", "dist", "**/*spec.ts"]
+  "exclude": ["node_modules", "test", "dist", "**/*spec.ts", "src/bookings",
+    "src/inspection",
+    "src/payment",
+    "src/owner-earning",
+    "src/technician-assignment",
+    "src/package",
+    "src/setting" , 
+    "src/tool" , 
+    "src/booking" , 
+    "src/booking-delivery",
+    "src/booking-package" , 
+    "src/tool-image" , 
+    "src/tool-unit"] , 
 }
