@@ -1,43 +1,43 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import { SettingService } from './setting.service.js';
-import { CreateSettingDto } from './dto/create-setting.dto.js';
 import { UpdateSettingDto } from './dto/update-setting.dto.js';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
+import { RolesGuard } from '../common/guards/guards.roles.js';
 
-@Controller('setting')
+import { EnumRoles } from '../common/enums/enum_Roles.js';
+import { Roles } from '../common/decoraters/roles.decorater.js';
+import { CurrentUser } from '../common/decoraters/user.decorater.js';
+
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(EnumRoles.ADMIN)
+@Controller('settings')
 export class SettingController {
   constructor(private readonly settingService: SettingService) {}
 
-  @Post()
-  upsert(@Body() createSettingDto: CreateSettingDto, @Body('updatedByAdminId') updatedByAdminId: number) {
-    return this.settingService.upsert(createSettingDto, updatedByAdminId);
-  }
-
   @Get()
-  findAll() {
-    return this.settingService.findAll();
-  }
-
-  @Post('batch')
-  findMany(@Body() body: { keys: string[] }) {
-    return this.settingService.findMany(body.keys);
+  getAll() {
+    return this.settingService.getAll();
   }
 
   @Get(':key')
-  findOne(@Param('key') key: string) {
-    return this.settingService.findOne(key);
+  getById(@Param('key') key: string) {
+    return this.settingService.getById(key);
   }
 
   @Patch(':key')
   update(
     @Param('key') key: string,
-    @Body() updateSettingDto: UpdateSettingDto,
-    @Body('updatedByAdminId') updatedByAdminId: number
+    @Body() dto: UpdateSettingDto,
+    @CurrentUser('id') adminId  : number,
   ) {
-    return this.settingService.update(key, updateSettingDto, updatedByAdminId);
-  }
-
-  @Delete(':key')
-  remove(@Param('key') key: string) {
-    return this.settingService.remove(key);
+    return this.settingService.update(key, dto, adminId);
   }
 }

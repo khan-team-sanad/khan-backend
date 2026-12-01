@@ -1,89 +1,56 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { CreateSettingDto } from './dto/create-setting.dto.js';
 import { UpdateSettingDto } from './dto/update-setting.dto.js';
 
 @Injectable()
 export class SettingService {
   constructor(private readonly prisma: PrismaService) {}
 
-  // GET ALL - GET /setting
-  async findAll() {
+  async getAll() {
     return this.prisma.setting.findMany({
-      include: { updatedByAdmin: true },
       orderBy: { key: 'asc' },
+      include: {
+        updatedByAdmin: {
+          select: { id: true, firstName: true, lastName: true },
+        },
+      },
     });
   }
 
-  // GET BY KEY - GET /setting/:key
-  async findOne(key: string) {
+  async getById(key: string) {
+    const normalizedKey = key.trim().toUpperCase();
+
     const setting = await this.prisma.setting.findUnique({
-      where: { key },
-      include: { updatedByAdmin: true },
+      where: { key: normalizedKey },
+      include: {
+        updatedByAdmin: {
+          select: { id: true, firstName: true, lastName: true },
+        },
+      },
     });
 
     if (!setting) {
-      throw new NotFoundException(`Setting with key '${key}' not found`);
+      throw new NotFoundException(`الإعداد (${normalizedKey}) غير موجود`);
     }
 
     return setting;
   }
 
-  // GET MULTIPLE BY KEYS - POST /setting/batch
-  async findMany(keys: string[]) {
-    return this.prisma.setting.findMany({
-      where: { key: { in: keys } },
-      include: { updatedByAdmin: true },
-    });
-  }
-
-  // UPDATE - PATCH /setting/:key
-  async update(key: string, d: UpdateSettingDto, updatedByAdminId: number) {
-    const setting = await this.findOne(key);
-
-    // Validate admin exists
-    const admin = await this.prisma.user.findUnique({ where: { id: updatedByAdminId } });
-    if (!admin) {
-      throw new NotFoundException('المسجل غير موجود');
-    }
+  async update(key: string, dto: UpdateSettingDto, adminId: number) {
+    const normalizedKey = key.trim().toUpperCase();
+    await this.getById(normalizedKey);
 
     return this.prisma.setting.update({
-      where: { key },
+      where: { key: normalizedKey },
       data: {
-        value: d.value,
-        updatedByAdminId,
+        value: dto.value,
+        updatedByAdminId: adminId,
       },
-      include: { updatedByAdmin: true },
+      include: {
+        updatedByAdmin: {
+          select: { id: true, firstName: true, lastName: true },
+        },
+      },
     });
-  }
-
-  // UPSERT (create or update) - POST /setting
-  async upsert(d: CreateSettingDto, updatedByAdminId: number) {
-    // Validate admin exists
-    const admin = await this.prisma.user.findUnique({ where: { id: updatedByAdminId } });
-    if (!admin) {
-      throw new NotFoundException('المسجل غير موجود');
-    }
-
-    return this.prisma.setting.upsert({
-      where: { key: d.key },
-      create: {
-        key: d.key,
-        value: d.value,
-        updatedByAdminId,
-      },
-      update: {
-        value: d.value,
-        updatedByAdminId,
-      },
-      include: { updatedByAdmin: true },
-    });
-  }
-
-  // DELETE - DELETE /setting/:key
-  async remove(key: string) {
-    await this.findOne(key);
-
-    return this.prisma.setting.delete({ where: { key } });
   }
 }
