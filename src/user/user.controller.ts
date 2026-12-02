@@ -1,4 +1,4 @@
-import { Controller, Body, Patch, UseGuards } from '@nestjs/common';
+import { Controller, Body, Patch, UseGuards, Get } from '@nestjs/common';
 import { UserService } from './user.service.js';
 import { UpdateUserDto } from './dto/update-user.dto.js';
 import { CurrentUser } from '../common/decoraters/user.decorater.js';
@@ -17,5 +17,12 @@ export class UserController {
   @Patch()
   update(@CurrentUser('id') id: number, @Body() body : UpdateUserDto) {
     return this.userService.updateName(id, body);
+  }
+
+
+  @Get('me')
+  @Roles(EnumRoles.CUSTOMER, EnumRoles.TECHNICIAN, EnumRoles.OWNER)
+  getMe(@CurrentUser('id') id: number) {
+    return this.userService.getById(id);
   }
 }

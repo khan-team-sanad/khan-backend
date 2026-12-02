@@ -1,6 +1,5 @@
-import { IsEnum, IsInt, IsOptional, Min, ValidateIf } from 'class-validator';
+import { IsInt, IsOptional, Min, ValidateIf } from 'class-validator';
 import { Type } from 'class-transformer';
-import { RentalType } from '../../../../generated/prisma/client.js';
 
 export class AddToCartDto {
   @ValidateIf((o) => !o.packageId)
@@ -20,12 +19,4 @@ export class AddToCartDto {
   @IsInt({ message: 'الكمية يجب أن تكون رقماً صحيحاً' })
   @Min(1, { message: 'الكمية يجب أن تكون 1 على الأقل' })
   quantity?: number = 1;
-
-  @IsEnum(RentalType, { message: 'نوع الإيجار يجب أن يكون HOURLY أو DAILY' })
-  rentalType: RentalType;
-
-  @Type(() => Number)
-  @IsInt({ message: 'مدة الإيجار يجب أن تكون رقماً صحيحاً' })
-  @Min(1, { message: 'مدة الإيجار يجب أن تكون 1 على الأقل' })
-  duration: number;
 }

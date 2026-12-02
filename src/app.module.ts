@@ -12,6 +12,7 @@ import { CategoryModule } from './category/category.module.js';
 import { ToolModule } from './tool/tool.module.js';
 import { PackageModule } from './package/package.module.js';
 import { AdminModule } from './admin/admin.module.js';
+import { BookingModule } from './booking/booking.module.js';
 
 @Module({
   imports: [
@@ -27,6 +28,7 @@ import { AdminModule } from './admin/admin.module.js';
     ToolModule,
     PackageModule,
     AdminModule,
+    BookingModule,
   ],
   controllers: [],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

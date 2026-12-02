@@ -15,6 +15,34 @@ export class SeedService implements OnModuleInit {
 
   async onModuleInit() {
     await this.seed();
+    await this.ensureDefaultSettings();
+  }
+
+  // Runs on every start so new settings reach databases that were seeded earlier.
+  // Existing values are never overwritten.
+  async ensureDefaultSettings() {
+    const admin = await this.prisma.user.findUniqueOrThrow({
+      where: { phone: this.adminPhone },
+    });
+
+    const defaultSettings = [
+      { key: 'PROTECTION_FEE_PERCENT', value: 10 },
+      { key: 'TECHNICIAN_COMMISSION_RATE', value: 80 },
+      { key: 'PRICE_PER_KM', value: 1000 },
+      { key: 'MINIMUM_DELIVERY_FEE', value: 5000 },
+    ];
+
+    for (const setting of defaultSettings) {
+      await this.prisma.setting.upsert({
+        where: { key: setting.key },
+        update: {},
+        create: {
+          key: setting.key,
+          value: setting.value,
+          updatedByAdminId: admin.id,
+        },
+      });
+    }
   }
 
   async isSeeded(): Promise<boolean> {
@@ -143,28 +171,6 @@ export class SeedService implements OnModuleInit {
         },
       },
     });
-
-    // 4. الإعدادات الأساسية (Settings)
-    const admin = await this.prisma.user.findUniqueOrThrow({
-      where: { phone: this.adminPhone },
-    });
-
-    const defaultSettings = [
-      { key: 'PROTECTION_FEE_PERCENT', value: 10 },
-      { key: 'TECHNICIAN_COMMISSION_RATE', value: 80 },
-    ];
-
-    for (const setting of defaultSettings) {
-      await this.prisma.setting.upsert({
-        where: { key: setting.key },
-        update: {},
-        create: {
-          key: setting.key,
-          value: setting.value,
-          updatedByAdminId: admin.id,
-        },
-      });
-    }
 
     console.log('Seeded successfully');
   }

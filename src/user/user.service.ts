@@ -59,5 +59,9 @@ export class UserService {
     });
   }
 
+  async getById(id: number) {
+    return this.findOne(id);
+  }
+
 
 }

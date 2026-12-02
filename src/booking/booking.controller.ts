@@ -9,8 +9,13 @@ import {
   Post,
   Put,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import { BookingService } from './booking.service.js';
+import { CartService } from './cart.service.js';
+import { TechnicianRequestService } from './technician-request.service.js';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
+import { RolesGuard } from '../common/guards/guards.roles.js';
 import { Roles } from '../common/decoraters/roles.decorater.js';
 import { EnumRoles } from '../common/enums/enum_Roles.js';
 import { CurrentUser } from '../common/decoraters/user.decorater.js';
@@ -19,16 +24,21 @@ import { SetDeliveryDto } from './dto/request/customer/set-delivery.dto.js';
 import { ConfirmBookingDto } from './dto/request/customer/confirm-booking.dto.js';
 import { FilterMyBookingsDto } from './dto/request/customer/filter-my-bookings.dto.js';
 
+@UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('bookings')
 export class BookingController {
-  constructor(private readonly bookingService: BookingService) {}
+  constructor(
+    private readonly cartService: CartService,
+    private readonly bookingService: BookingService,
+    private readonly technicianRequestService: TechnicianRequestService,
+  ) {}
 
   // ==================== مسارات السلة (Customer) ====================
 
   @Roles(EnumRoles.CUSTOMER)
   @Get('cart')
   getCart(@CurrentUser('id') customerId: number) {
-    return this.bookingService.getCart(customerId);
+    return this.cartService.getCart(customerId);
   }
 
   @Roles(EnumRoles.CUSTOMER)
@@ -37,7 +47,7 @@ export class BookingController {
     @CurrentUser('id') customerId: number,
     @Body() dto: AddToCartDto,
   ) {
-    return this.bookingService.addToCart(customerId, dto);
+    return this.cartService.addToCart(customerId, dto);
   }
 
   @Roles(EnumRoles.CUSTOMER)
@@ -46,7 +56,7 @@ export class BookingController {
     @CurrentUser('id') customerId: number,
     @Param('itemId', ParseIntPipe) itemId: number,
   ) {
-    return this.bookingService.removeCartItem(customerId, itemId);
+    return this.cartService.removeCartItem(customerId, itemId);
   }
 
   @Roles(EnumRoles.CUSTOMER)
@@ -55,7 +65,7 @@ export class BookingController {
     @CurrentUser('id') customerId: number,
     @Param('packageId', ParseIntPipe) packageId: number,
   ) {
-    return this.bookingService.removeCartPackage(customerId, packageId);
+    return this.cartService.removeCartPackage(customerId, packageId);
   }
 
   @Roles(EnumRoles.CUSTOMER)
@@ -64,7 +74,7 @@ export class BookingController {
     @CurrentUser('id') customerId: number,
     @Body() dto: SetDeliveryDto,
   ) {
-    return this.bookingService.setDelivery(customerId, dto);
+    return this.cartService.setDelivery(customerId, dto);
   }
 
   @Roles(EnumRoles.CUSTOMER)
@@ -73,7 +83,7 @@ export class BookingController {
     @CurrentUser('id') customerId: number,
     @Body() dto: ConfirmBookingDto,
   ) {
-    return this.bookingService.confirmBooking(customerId, dto);
+    return this.cartService.confirmBooking(customerId, dto);
   }
 
   // ==================== مسارات حجوزات الزبون (Customer) ====================
@@ -109,14 +119,14 @@ export class BookingController {
 
   @Roles(EnumRoles.TECHNICIAN)
   @Get('technician/available')
-  getAvailableTechnicianRequests() {
-    return this.bookingService.getAvailableTechnicianRequests();
+  getAvailableTechnicianRequests(@CurrentUser('id') technicianId: number) {
+    return this.technicianRequestService.getAvailableTechnicianRequests(technicianId);
   }
 
   @Roles(EnumRoles.TECHNICIAN)
   @Get('technician/my')
   getMyTechnicianAssignments(@CurrentUser('id') technicianId: number) {
-    return this.bookingService.getMyTechnicianAssignments(technicianId);
+    return this.technicianRequestService.getMyTechnicianAssignments(technicianId);
   }
 
   @Roles(EnumRoles.TECHNICIAN)
@@ -125,6 +135,6 @@ export class BookingController {
     @CurrentUser('id') technicianId: number,
     @Param('id', ParseIntPipe) bookingId: number,
   ) {
-    return this.bookingService.acceptTechnicianRequest(technicianId, bookingId);
+    return this.technicianRequestService.acceptTechnicianRequest(technicianId, bookingId);
   }
 }

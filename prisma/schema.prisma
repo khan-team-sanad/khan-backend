@@ -222,6 +222,7 @@ model Booking {
   customerId           Int
   status               BookingStatus         @default(INCART)
   rentalType           RentalType
+  duration             Int                   @default(1)
   startTime            DateTime?
   endTime              DateTime?
   deliveryMethod       DeliveryMethod
