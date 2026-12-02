@@ -1,95 +1,130 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
 import { BookingService } from './booking.service.js';
-import { CreateBookingDto } from './dto/add-to-cart.dto.js';
-import { UpdateBookingDto } from './dto/update-booking.dto.js';
-import { BookingStatus } from '../common/enums/booking_status.js';
-import { CancelReason } from '../common/enums/cancel_reason.js';
-import { BookingItemToolDto } from './dto/add-to-cart.dto.js';
+import { Roles } from '../common/decoraters/roles.decorater.js';
+import { EnumRoles } from '../common/enums/enum_Roles.js';
+import { CurrentUser } from '../common/decoraters/user.decorater.js';
+import { AddToCartDto } from './dto/request/customer/add-to-cart.dto.js';
+import { SetDeliveryDto } from './dto/request/customer/set-delivery.dto.js';
+import { ConfirmBookingDto } from './dto/request/customer/confirm-booking.dto.js';
+import { FilterMyBookingsDto } from './dto/request/customer/filter-my-bookings.dto.js';
 
-@Controller('booking')
+@Controller('bookings')
 export class BookingController {
   constructor(private readonly bookingService: BookingService) {}
 
-  // ==================== CART ENDPOINTS ====================
+  // ==================== مسارات السلة (Customer) ====================
 
-  @Get('cart/:customerId')
-  getOrCreateCart(@Param('customerId') customerId: string) {
-    return this.bookingService.getOrCreateCart(+customerId);
+  @Roles(EnumRoles.CUSTOMER)
+  @Get('cart')
+  getCart(@CurrentUser('id') customerId: number) {
+    return this.bookingService.getCart(customerId);
   }
 
-  @Post('cart/:customerId/items')
-  addItemToCart(@Param('customerId') customerId: string, @Body() item: BookingItemToolDto) {
-    return this.bookingService.addItemToCart(+customerId, item);
-  }
-
-  @Delete('cart/:customerId/items/:itemId')
-  removeItemFromCart(@Param('customerId') customerId: string, @Param('itemId') itemId: string) {
-    return this.bookingService.removeItemFromCart(+customerId, +itemId);
-  }
-
-  @Patch('cart/:customerId/items/:itemId')
-  updateCartItem(@Param('customerId') customerId: string, @Param('itemId') itemId: string, @Body() data: Partial<BookingItemToolDto>) {
-    return this.bookingService.updateCartItem(+customerId, +itemId, data);
-  }
-
-  @Delete('cart/:customerId')
-  clearCart(@Param('customerId') customerId: string) {
-    return this.bookingService.clearCart(+customerId);
-  }
-
-  @Post('cart/:customerId/checkout')
-  checkoutCart(
-    @Param('customerId') customerId: string,
-    @Body() data: { startTime: string; endTime: string; rentalType: string; deliveryMethod: string; returnMethod: string; delivery?: any }
+  @Roles(EnumRoles.CUSTOMER)
+  @Post('cart/items')
+  addToCart(
+    @CurrentUser('id') customerId: number,
+    @Body() dto: AddToCartDto,
   ) {
-    return this.bookingService.checkoutCart(+customerId, data);
+    return this.bookingService.addToCart(customerId, dto);
   }
 
-  // ==================== BOOKING ENDPOINTS ====================
-
-  @Post()
-  create(@Body() createBookingDto: CreateBookingDto) {
-    return this.bookingService.create(createBookingDto);
+  @Roles(EnumRoles.CUSTOMER)
+  @Delete('cart/items/:itemId')
+  removeCartItem(
+    @CurrentUser('id') customerId: number,
+    @Param('itemId', ParseIntPipe) itemId: number,
+  ) {
+    return this.bookingService.removeCartItem(customerId, itemId);
   }
 
-  @Get()
-  findAll() {
-    return this.bookingService.findAll();
+  @Roles(EnumRoles.CUSTOMER)
+  @Delete('cart/packages/:packageId')
+  removeCartPackage(
+    @CurrentUser('id') customerId: number,
+    @Param('packageId', ParseIntPipe) packageId: number,
+  ) {
+    return this.bookingService.removeCartPackage(customerId, packageId);
   }
 
-  @Get('customer/:customerId')
-  findByCustomer(@Param('customerId') customerId: string) {
-    return this.bookingService.findByCustomer(+customerId);
+  @Roles(EnumRoles.CUSTOMER)
+  @Put('cart/delivery')
+  setDelivery(
+    @CurrentUser('id') customerId: number,
+    @Body() dto: SetDeliveryDto,
+  ) {
+    return this.bookingService.setDelivery(customerId, dto);
   }
 
+  @Roles(EnumRoles.CUSTOMER)
+  @Post('confirm')
+  confirmBooking(
+    @CurrentUser('id') customerId: number,
+    @Body() dto: ConfirmBookingDto,
+  ) {
+    return this.bookingService.confirmBooking(customerId, dto);
+  }
+
+  // ==================== مسارات حجوزات الزبون (Customer) ====================
+
+  @Roles(EnumRoles.CUSTOMER)
+  @Get('my')
+  getMyBookings(
+    @CurrentUser('id') customerId: number,
+    @Query() query: FilterMyBookingsDto,
+  ) {
+    return this.bookingService.getMyBookings(customerId, query);
+  }
+
+  @Roles(EnumRoles.CUSTOMER)
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.bookingService.findOne(+id);
-  }
-
-  @Patch(':id')
-  update(@Param('id') id: string, @Body() updateBookingDto: UpdateBookingDto) {
-    return this.bookingService.update(+id, updateBookingDto);
-  }
-
-  @Patch(':id/status')
-  updateStatus(
-    @Param('id') id: string,
-    @Body() body: { status: BookingStatus; userId?: number }
+  getBookingDetails(
+    @CurrentUser('id') customerId: number,
+    @Param('id', ParseIntPipe) bookingId: number,
   ) {
-    return this.bookingService.updateStatus(+id, body.status, body.userId);
+    return this.bookingService.getBookingDetails(customerId, bookingId);
   }
 
-  @Post(':id/cancel')
-  cancel(
-    @Param('id') id: string,
-    @Body() body: { cancelReason: CancelReason; cancelledByUserId: number }
+  @Roles(EnumRoles.CUSTOMER)
+  @Patch(':id/cancel')
+  cancelBooking(
+    @CurrentUser('id') customerId: number,
+    @Param('id', ParseIntPipe) bookingId: number,
   ) {
-    return this.bookingService.cancel(+id, body.cancelReason, body.cancelledByUserId);
+    return this.bookingService.cancelBooking(customerId, bookingId);
   }
 
-  @Delete(':id')
-  remove(@Param('id') id: string) {
-    return this.bookingService.remove(+id);
+  // ==================== مسارات الفنيين (Technician) ====================
+
+  @Roles(EnumRoles.TECHNICIAN)
+  @Get('technician/available')
+  getAvailableTechnicianRequests() {
+    return this.bookingService.getAvailableTechnicianRequests();
+  }
+
+  @Roles(EnumRoles.TECHNICIAN)
+  @Get('technician/my')
+  getMyTechnicianAssignments(@CurrentUser('id') technicianId: number) {
+    return this.bookingService.getMyTechnicianAssignments(technicianId);
+  }
+
+  @Roles(EnumRoles.TECHNICIAN)
+  @Patch(':id/technician/accept')
+  acceptTechnicianRequest(
+    @CurrentUser('id') technicianId: number,
+    @Param('id', ParseIntPipe) bookingId: number,
+  ) {
+    return this.bookingService.acceptTechnicianRequest(technicianId, bookingId);
   }
 }

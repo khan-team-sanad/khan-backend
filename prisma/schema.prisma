@@ -227,11 +227,12 @@ model Booking {
   deliveryMethod       DeliveryMethod
   returnMethod         ReturnMethod
   rentalTotal          Int
-  cancelledAt          DateTime?
   cancelReason         CancelReason?
   cancelledByUserId    Int?
-  createdAt            DateTime              @default(now())
+  cancelledAt          DateTime?
   expiresAt            DateTime?
+  confirmedAt          DateTime?
+  createdAt            DateTime              @default(now())
   // Relations
   customer             User                  @relation("CustomerBookings", fields: [customerId], references: [id], onDelete: Restrict)
   cancelledByUser      User?                 @relation("CancelledBookings", fields: [cancelledByUserId], references: [id], onDelete: SetNull)

@@ -9,6 +9,7 @@ import { CreateToolUnitDto } from './dto/create-tool-unit.dto.js';
 import { UpdateToolUnitDto } from './dto/update-tool-unit.dto.js';
 import { ToolUnitStatus } from '../common/enums/toolUnit_status.js';
 import { EnumRoles } from '../common/enums/enum_Roles.js';
+import { toolUnitWithToolSelect } from './tool-unit.select.js';
 
 export interface UnitValidationInput {
   code: string;
@@ -94,9 +95,7 @@ export class ToolUnitService {
 
       return tx.toolUnit.create({
         data: d,
-        include: {
-          owner: { select: { id: true, firstName: true, lastName: true, phone: true } },
-        },
+        select: toolUnitWithToolSelect,
       });
     });
 
@@ -106,19 +105,15 @@ export class ToolUnitService {
   async findAll(toolId?: number) {
     return this.prisma.toolUnit.findMany({
       where: toolId ? { toolId } : undefined,
-      include: {
-        owner: { select: { id: true, firstName : true , lastName : true, phone: true } },
-      }
+      select: toolUnitWithToolSelect,
+      orderBy: { code: 'asc' },
     });
   }
 
   async findOne(id: number) {
     const toolUnit = await this.prisma.toolUnit.findUnique({
       where: { id },
-      include: {
-        tool: { select: { id: true, name: true } },
-        owner: { select: { id: true, firstName: true, lastName: true, phone: true } },
-      },
+      select: toolUnitWithToolSelect,
     });
 
     if (!toolUnit) {
@@ -135,7 +130,7 @@ export class ToolUnitService {
       throw new BadRequestException('لا يمكن تعديل بيانات نسخة مؤجرة حالياً');
     }
 
-    if (d.ownerCommissionRate !== undefined && !unit.ownerId) {
+    if (d.ownerCommissionRate !== undefined && !unit.owner) {
       throw new BadRequestException(
         'لا يمكن تحديد نسبة عمولة لنسخة مملوكة للشركة',
       );
@@ -153,11 +148,7 @@ export class ToolUnitService {
     return this.prisma.toolUnit.update({
       where: { id },
       data: d,
-      include: {
-        owner: {
-          select: { id: true, firstName: true, lastName: true, phone: true },
-        },
-      },
+      select: toolUnitWithToolSelect,
     });
   }
 }

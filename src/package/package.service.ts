@@ -9,29 +9,12 @@ import { CreatePackageDto, PackageToolItemDto } from './dto/create-package.dto.j
 import { UpdatePackageDto } from './dto/update-package.dto.js';
 import * as fs from 'fs';
 import * as path from 'path';
+import { packageAdminSelect, packagePublicSelect } from './package.select.js';
 
 @Injectable()
 export class PackageService {
   constructor(private readonly prisma: PrismaService) { }
 
-  private readonly packageInclude = {
-    packageTools: {
-      include: {
-        tool: {
-          select: {
-            id: true,
-            name: true,
-            availableUnits: true,
-            isActive: true,
-            images: {
-              where: { isPrimary: true },
-              take: 1,
-            },
-          },
-        },
-      },
-    },
-  };
 
   private deletePhysicalFile(imageUrl: string) {
     const cleanRelativePath = imageUrl.startsWith('/') ? imageUrl.slice(1) : imageUrl;
@@ -88,22 +71,46 @@ export class PackageService {
           create: dto.tools,
         },
       },
-      include: this.packageInclude,
+      select: packageAdminSelect,
     });
   }
 
-  async getAll(onlyActive = true) {
+  // GET /packages (customers: active only)
+  async getAll() {
     return this.prisma.package.findMany({
-      where: onlyActive ? { isActive: true } : undefined,
+      where: { isActive: true },
       orderBy: { createdAt: 'desc' },
-      include: this.packageInclude,
+      select: packagePublicSelect,
     });
   }
 
+  // GET /packages/admin
+  async getAllForAdmin() {
+    return this.prisma.package.findMany({
+      orderBy: { createdAt: 'desc' },
+      select: packageAdminSelect,
+    });
+  }
+
+  // GET /packages/:id (customers: active only)
   async getById(id: number) {
+    const pkg = await this.prisma.package.findFirst({
+      where: { id, isActive: true },
+      select: packagePublicSelect,
+    });
+
+    if (!pkg) {
+      throw new NotFoundException(`الباقة ذات المعرّف (${id}) غير موجودة`);
+    }
+
+    return pkg;
+  }
+
+  // GET /packages/admin/:id
+  async getByIdForAdmin(id: number) {
     const pkg = await this.prisma.package.findUnique({
       where: { id },
-      include: this.packageInclude,
+      select: packageAdminSelect,
     });
 
     if (!pkg) {
@@ -114,7 +121,7 @@ export class PackageService {
   }
 
   async update(id: number, dto: UpdatePackageDto, newImageUrl?: string) {
-    const currentPkg = await this.getById(id);
+    const currentPkg = await this.getByIdForAdmin(id);
 
     if (dto.name && dto.name !== currentPkg.name) {
       const nameTaken = await this.prisma.package.findUnique({
@@ -133,7 +140,7 @@ export class PackageService {
         ...dto,
         imageUrl: newImageUrl,
       },
-      include: this.packageInclude,
+      select: packageAdminSelect,
     });
 
     if (newImageUrl && currentPkg.imageUrl) {
@@ -144,20 +151,21 @@ export class PackageService {
   }
 
   async toggleActive(id: number) {
-    const pkg = await this.getById(id);
+    const pkg = await this.getByIdForAdmin(id);
 
     return this.prisma.package.update({
       where: { id },
       data: { isActive: !pkg.isActive },
-      include: this.packageInclude,
+      select: { id: true, isActive: true },
     });
   }
 
   async addToolToPackage(packageId: number, dto: PackageToolItemDto) {
-    await this.getById(packageId);
+    await this.getByIdForAdmin(packageId);
 
     const tool = await this.prisma.tool.findUnique({
       where: { id: dto.toolId },
+      select: { id: true },
     });
     if (!tool) {
       throw new NotFoundException(`الأداة ذات المعرّف (${dto.toolId}) غير موجودة`);
@@ -177,13 +185,13 @@ export class PackageService {
       },
     });
 
-    return this.getById(packageId);
+    return this.getByIdForAdmin(packageId);
   }
 
   async removeToolFromPackage(packageId: number, toolId: number) {
-    const pkg = await this.getById(packageId);
+    const pkg = await this.getByIdForAdmin(packageId);
 
-    const existsInPackage = pkg.packageTools.some((pt) => pt.toolId === toolId);
+    const existsInPackage = pkg.packageTools.some((pt) => pt.tool.id === toolId);
     if (!existsInPackage) {
       throw new NotFoundException('هذه الأداة غير موجودة داخل الباقة');
     }
@@ -200,6 +208,6 @@ export class PackageService {
       },
     });
 
-    return this.getById(packageId);
+    return this.getByIdForAdmin(packageId);
   }
 }

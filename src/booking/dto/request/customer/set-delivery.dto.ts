@@ -1,15 +1,15 @@
 import {
-  IsBoolean,
   IsEnum,
   IsNumber,
-  IsOptional,
   IsString,
+  Max,
+  Min,
   ValidateIf,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { DeliveryMethod, ReturnMethod } from '../../generated/prisma/client.js';
+import { DeliveryMethod, ReturnMethod } from '../../../../generated/prisma/client.js';
 
-export class ConfirmBookingDto {
+export class SetDeliveryDto {
   @IsEnum(DeliveryMethod, { message: 'طريقة الاستلام غير صالحة' })
   deliveryMethod: DeliveryMethod;
 
@@ -30,7 +30,9 @@ export class ConfirmBookingDto {
       o.returnMethod === ReturnMethod.COLLECTION,
   )
   @Type(() => Number)
-  @IsNumber({}, { message: 'خط العرض (latitude) مطلوب' })
+  @IsNumber({}, { message: 'خط العرض (latitude) يجب أن يكون رقماً' })
+  @Min(-90)
+  @Max(90)
   latitude?: number;
 
   @ValidateIf(
@@ -39,10 +41,8 @@ export class ConfirmBookingDto {
       o.returnMethod === ReturnMethod.COLLECTION,
   )
   @Type(() => Number)
-  @IsNumber({}, { message: 'خط الطول (longitude) مطلوب' })
+  @IsNumber({}, { message: 'خط الطول (longitude) يجب أن يكون رقماً' })
+  @Min(-180)
+  @Max(180)
   longitude?: number;
-
-  @IsOptional()
-  @IsBoolean({ message: 'حقل طلب الفني يجب أن يكون قيمة منطقية' })
-  needsTechnician?: boolean = false;
 }

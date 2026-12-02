@@ -44,13 +44,20 @@ export class PackageController {
   @Roles(EnumRoles.ADMIN)
   @Get('admin')
   getAllAdmin() {
-    return this.packageService.getAll(false);
+    return this.packageService.getAllForAdmin();
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(EnumRoles.ADMIN)
+  @Get('admin/:id')
+  getByIdForAdmin(@Param('id', ParseIntPipe) id: number) {
+    return this.packageService.getByIdForAdmin(id);
   }
 
   // للزبائن: جلب الباقات الفعالة فقط
   @Get()
   getAll() {
-    return this.packageService.getAll(true);
+    return this.packageService.getAll();
   }
 
   @Get(':id')

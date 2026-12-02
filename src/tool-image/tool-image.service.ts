@@ -6,6 +6,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service.js';
 import * as fs from 'fs';
 import * as path from 'path';
+import { toolImageSelect } from '../common/selects/shared.select.js';
 
 @Injectable()
 export class ToolImageService {
@@ -24,13 +25,14 @@ export class ToolImageService {
 
   private cleanupUploadedFiles(files: Express.Multer.File[]) {
     for (const file of files) {
-      this.deletePhysicalFile(`/uploads/tools/images/${file.filename}`);
+      this.deletePhysicalFile(`uploads/tools/images/${file.filename}`);
     }
   }
 
   async createMany(toolId: number, files: Express.Multer.File[]) {
     const tool = await this.prisma.tool.findUnique({
       where: { id: toolId },
+      select: { id: true },
     });
 
     if (!tool) {
@@ -41,7 +43,7 @@ export class ToolImageService {
     try {
       const imagesData = files.map((file) => ({
         toolId,
-        imageUrl: `/uploads/tools/images/${file.filename}`,
+        imageUrl: `uploads/tools/images/${file.filename}`,
         isPrimary: false,
       }));
 
@@ -51,6 +53,7 @@ export class ToolImageService {
 
       return this.prisma.toolImage.findMany({
         where: { toolId },
+        select: toolImageSelect,
         orderBy: [{ isPrimary: 'desc' }, { id: 'asc' }],
       });
     } catch (e) {
@@ -59,10 +62,11 @@ export class ToolImageService {
     }
   }
 
-  async findOne(id: number) {
+  // Internal: toolId is needed by setPrimary, it is not sent to the front.
+  private async findOne(id: number) {
     const image = await this.prisma.toolImage.findUnique({
       where: { id },
-      include: { tool: { select: { id: true, name: true } } },
+      select: { ...toolImageSelect, toolId: true },
     });
 
     if (!image) {
@@ -76,7 +80,8 @@ export class ToolImageService {
     const image = await this.findOne(id);
 
     if (image.isPrimary) {
-      return image;
+      const { toolId, ...result } = image;
+      return result;
     }
 
     return this.prisma.$transaction(async (tx) => {
@@ -88,7 +93,7 @@ export class ToolImageService {
       return tx.toolImage.update({
         where: { id },
         data: { isPrimary: true },
-        include: { tool: { select: { id: true, name: true } } },
+        select: toolImageSelect,
       });
     });
   }

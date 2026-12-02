@@ -21,6 +21,7 @@ import { UploadFile } from '../common/decoraters/upload_file.decorater.js';
 import { EnumRoles } from '../common/enums/enum_Roles.js';
 import { FilterToolDto } from './dto/filter-tool.dto.js';
 import { AdminFilterToolDto } from './dto/admin-filter.dto.js';
+import { IMAGES_EXTENSIONS, VIDEOS_EXTENSIONS } from '../common/constants/index.js';
 
 @Controller('tools')
 export class ToolController {
@@ -31,7 +32,7 @@ export class ToolController {
   @UploadFile({
     fieldName: 'image',
     folder: 'tools/images',
-    allowedTypes: ['image/jpeg', 'image/png', 'image/webp'],
+    allowedTypes: IMAGES_EXTENSIONS,
     maxSizeMB: 5,
   })
   @Post()
@@ -53,7 +54,7 @@ export class ToolController {
   @UploadFile({
     fieldName: 'video',
     folder: 'tools/videos',
-    allowedTypes: ['video/mp4', 'video/webm', 'video/quicktime'],
+    allowedTypes: VIDEOS_EXTENSIONS,
     maxSizeMB: 50,
   })
   uploadSafetyVideo(

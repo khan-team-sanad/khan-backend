@@ -25,7 +25,7 @@ export class ToolImageController {
   @Post(':toolId')
   @UploadFiles({
     fieldName: 'images',
-    folder: 'tools',
+    folder: 'tools/images',
     allowedTypes: ['image/jpeg', 'image/png', 'image/webp'],
     maxSizeMB: 5,
     maxCount: 5,

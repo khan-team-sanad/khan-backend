@@ -7,9 +7,30 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { FilterToolDto } from './dto/filter-tool.dto.js';
 import { EnumRoles } from '../common/enums/enum_Roles.js';
+import { Prisma } from '../generated/prisma/client.js';
+import {
+  toolAdminDetailSelect,
+  toolAdminListSelect,
+  toolDetailSelect,
+  toolListSelect,
+} from './tool.select.js';
 @Injectable()
 export class ToolService {
   constructor(private readonly prisma: PrismaService) { }
+
+  // Internal existence check: only the fields the service itself needs.
+  private async findToolOrFail(id: number) {
+    const tool = await this.prisma.tool.findUnique({
+      where: { id },
+      select: { id: true, isActive: true, safetyVideoUrl: true },
+    });
+
+    if (!tool) {
+      throw new NotFoundException(`الأداة رقم #${id} غير موجودة`);
+    }
+
+    return tool;
+  }
 
   private deletePhysicalFile(imageUrl: string) {
     const cleanRelativePath = imageUrl.startsWith('/') ? imageUrl.slice(1) : imageUrl;
@@ -88,11 +109,7 @@ export class ToolService {
             create: units,
           },
         },
-        include: {
-          category: true,
-          images: true,
-          units: { include: { owner: true } },
-        },
+        select: toolAdminDetailSelect,
       });
     } catch (error) {
       this.deletePhysicalFile(imageUrl);
@@ -102,7 +119,7 @@ export class ToolService {
 
   async uploadSafetyVideo(id: number, videoUrl: string) {
     try {
-      const tool = await this.findOneForAdmin(id);
+      const tool = await this.findToolOrFail(id);
 
       const updatedTool = await this.prisma.tool.update({
         where: { id },
@@ -125,7 +142,12 @@ export class ToolService {
     }
   }
 
-  private async paginateTools(where: any, page: number, limit: number, includeUnits = false) {
+  private async paginateTools<S extends Prisma.ToolSelect>(
+    where: Prisma.ToolWhereInput,
+    page: number,
+    limit: number,
+    select: S,
+  ) {
     const skip = (page - 1) * limit;
 
     const [items, total] = await Promise.all([
@@ -133,26 +155,7 @@ export class ToolService {
         where,
         skip,
         take: limit,
-        include: {
-          category: true,
-          images: {
-            where: { isPrimary: true },
-            take: 1,
-          },
-          ...(includeUnits && {
-            units: {
-              include: {
-                owner: {
-                  select: {
-                    id: true, firstName: true,
-                    lastName: true, phone: true
-                  }
-                },
-              },
-              orderBy: { code: 'asc' },
-            },
-          }),
-        },
+        select,
         orderBy: { name: 'asc' },
       }),
       this.prisma.tool.count({ where }),
@@ -181,7 +184,7 @@ export class ToolService {
       };
     }
 
-    return this.paginateTools(where, q.page, q.limit);
+    return this.paginateTools(where, q.page, q.limit, toolListSelect);
   }
 
   // GET /tools/admin
@@ -203,19 +206,14 @@ export class ToolService {
       where.isActive = q.isActive;
     }
 
-    return this.paginateTools(where, q.page, q.limit, true);
+    return this.paginateTools(where, q.page, q.limit, toolAdminListSelect);
   }
 
-  // GET BY ID - GET /tools/:id
+  // GET BY ID - GET /tools/admin/:id
   async findOneForAdmin(id: number) {
     const tool = await this.prisma.tool.findUnique({
       where: { id },
-      include: {
-        category: true,
-        units: { include: { owner: true } },
-        images: { orderBy: { isPrimary: 'desc' } },
-        packageTools: { include: { package: true } },
-      },
+      select: toolAdminDetailSelect,
     });
 
     if (!tool) {
@@ -229,11 +227,7 @@ export class ToolService {
   async findOne(id: number) {
     const tool = await this.prisma.tool.findFirst({
       where: { id, isActive: true },
-      include: {
-        category: true,
-        images: { orderBy: { isPrimary: 'desc' } },
-        packageTools: { include: { package: true } },
-      },
+      select: toolDetailSelect,
     });
 
     if (!tool) {
@@ -247,7 +241,7 @@ export class ToolService {
 
   // UPDATE - PATCH /tools/:id
   async update(id: number, d: UpdateToolDto) {
-    const tool = await this.findOneForAdmin(id);
+    await this.findToolOrFail(id);
 
     if (d.categoryId) {
       const category = await this.prisma.category.findUnique({
@@ -275,9 +269,7 @@ export class ToolService {
     return this.prisma.tool.update({
       where: { id },
       data: d,
-      include: {
-        category: true,
-      },
+      select: toolAdminDetailSelect,
     });
   }
 
@@ -285,11 +277,12 @@ export class ToolService {
 
   // TOGGLE ACTIVE - PATCH /tools/:id/toggle-active
   async toggleActive(id: number) {
-    const tool = await this.findOneForAdmin(id);
+    const tool = await this.findToolOrFail(id);
 
     return this.prisma.tool.update({
       where: { id },
       data: { isActive: !tool.isActive },
+      select: { id: true, isActive: true },
     });
   }
 }

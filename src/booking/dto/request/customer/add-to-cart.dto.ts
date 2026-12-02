@@ -1,6 +1,6 @@
-import { Type } from "class-transformer";
-import { IsEnum, IsInt, IsOptional, Min, ValidateIf } from "class-validator";
-import { RentalType } from "../../common/enums/rental_type.js";
+import { IsEnum, IsInt, IsOptional, Min, ValidateIf } from 'class-validator';
+import { Type } from 'class-transformer';
+import { RentalType } from '../../../../generated/prisma/client.js';
 
 export class AddToCartDto {
   @ValidateIf((o) => !o.packageId)
