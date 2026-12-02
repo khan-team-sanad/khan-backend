@@ -3,6 +3,7 @@ import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { userStatus } from '../../common/enums/user_status.js';
 import { CreateUserByAdminDto } from './dto/create-user-by-admin.dto.js';
+import { FilterUsersDto } from './dto/filter-users.dto.js';
 
 @Injectable()
 export class AdminUsersService {
@@ -45,9 +46,11 @@ export class AdminUsersService {
     });
   }
 
-  // GET /admin/users
-  async findAll() {
+  // GET /admin/users?role=OWNER — newest first (also feeds the owner dropdown on unit creation)
+  async findAll(q: FilterUsersDto) {
     return this.prisma.user.findMany({
+      where: q.role ? { role: q.role } : undefined,
+      orderBy: { createdAt: 'desc' },
       omit: { password: true },
     });
   }

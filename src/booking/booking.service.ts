@@ -4,7 +4,6 @@ import {
   BookingStatus,
   CancelReason,
   Prisma,
-  TechnicianAssignmentStatus,
   ToolUnitStatus,
 } from '../generated/prisma/client.js';
 import { FilterMyBookingsDto } from './dto/request/customer/filter-my-bookings.dto.js';
@@ -96,14 +95,6 @@ export class BookingService {
       await tx.toolUnit.updateMany({
         where: { id: { in: unitIds }, status: ToolUnitStatus.RENTED },
         data: { status: ToolUnitStatus.AVAILABLE },
-      });
-
-      await tx.technicianAssignment.updateMany({
-        where: {
-          bookingId,
-          status: { in: [TechnicianAssignmentStatus.OPEN, TechnicianAssignmentStatus.ACCEPTED] },
-        },
-        data: { status: TechnicianAssignmentStatus.CANCELLED },
       });
     });
 

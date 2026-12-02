@@ -5,7 +5,6 @@ import { GeoPoint } from './booking.pricing.js';
 
 export const SettingKey = {
   PROTECTION_FEE_PERCENT: 'PROTECTION_FEE_PERCENT',
-  TECHNICIAN_COMMISSION_RATE: 'TECHNICIAN_COMMISSION_RATE',
   PRICE_PER_KM: 'PRICE_PER_KM',
   MINIMUM_DELIVERY_FEE: 'MINIMUM_DELIVERY_FEE',
 } as const;
@@ -23,7 +22,7 @@ export class BookingConfigService {
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
   ) {
-    this.cartHoldMinutes = Number(config.get('CART_HOLD_MINUTES', 5));
+    this.cartHoldMinutes = Number(config.get('CART_HOLD_MINUTES', 10));
     this.cancelWindowMinutes = Number(config.get('CANCEL_WINDOW_MINUTES', 30));
   }
 
@@ -40,11 +39,6 @@ export class BookingConfigService {
 
   cancelDeadline(confirmedAt: Date) {
     return new Date(confirmedAt.getTime() + this.cancelWindowMinutes * MINUTE);
-  }
-
-  // Technician requests become visible once the customer's cancel window has passed.
-  technicianVisibleBefore() {
-    return new Date(Date.now() - this.cancelWindowMinutes * MINUTE);
   }
 
   async setting(key: SettingKey) {

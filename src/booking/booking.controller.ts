@@ -13,7 +13,6 @@ import {
 } from '@nestjs/common';
 import { BookingService } from './booking.service.js';
 import { CartService } from './cart.service.js';
-import { TechnicianRequestService } from './technician-request.service.js';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import { RolesGuard } from '../common/guards/guards.roles.js';
 import { Roles } from '../common/decoraters/roles.decorater.js';
@@ -30,7 +29,6 @@ export class BookingController {
   constructor(
     private readonly cartService: CartService,
     private readonly bookingService: BookingService,
-    private readonly technicianRequestService: TechnicianRequestService,
   ) {}
 
   // ==================== مسارات السلة (Customer) ====================
@@ -113,28 +111,5 @@ export class BookingController {
     @Param('id', ParseIntPipe) bookingId: number,
   ) {
     return this.bookingService.cancelBooking(customerId, bookingId);
-  }
-
-  // ==================== مسارات الفنيين (Technician) ====================
-
-  @Roles(EnumRoles.TECHNICIAN)
-  @Get('technician/available')
-  getAvailableTechnicianRequests(@CurrentUser('id') technicianId: number) {
-    return this.technicianRequestService.getAvailableTechnicianRequests(technicianId);
-  }
-
-  @Roles(EnumRoles.TECHNICIAN)
-  @Get('technician/my')
-  getMyTechnicianAssignments(@CurrentUser('id') technicianId: number) {
-    return this.technicianRequestService.getMyTechnicianAssignments(technicianId);
-  }
-
-  @Roles(EnumRoles.TECHNICIAN)
-  @Patch(':id/technician/accept')
-  acceptTechnicianRequest(
-    @CurrentUser('id') technicianId: number,
-    @Param('id', ParseIntPipe) bookingId: number,
-  ) {
-    return this.technicianRequestService.acceptTechnicianRequest(technicianId, bookingId);
   }
 }

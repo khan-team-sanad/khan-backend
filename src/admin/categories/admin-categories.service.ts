@@ -1,11 +1,21 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { CategoryCacheKey } from '../../category/category-cache.js';
 import { CreateCategoryDto } from './dto/create-category.dto.js';
 import { UpdateCategoryDto } from './dto/update-category.dto.js';
 
 @Injectable()
 export class AdminCategoriesService {
-  constructor(private readonly prisma: PrismaService) { }
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(CACHE_MANAGER) private readonly cache: Cache,
+  ) { }
+
+  // Called after every successful write so the public GET /categories endpoints never serve stale data.
+  private async clearCache(id?: number) {
+    await this.cache.mdel(id ? [CategoryCacheKey.all, CategoryCacheKey.one(id)] : [CategoryCacheKey.all]);
+  }
 
   async create(d: CreateCategoryDto) {
     const existing = await this.prisma.category.findUnique({
@@ -16,9 +26,12 @@ export class AdminCategoriesService {
       throw new ConflictException('الفئة موجودة مسبقاً');
     }
 
-    return await this.prisma.category.create({
+    const category = await this.prisma.category.create({
       data: d,
     });
+
+    await this.clearCache();
+    return category;
   }
 
   async findAll() {
@@ -61,10 +74,13 @@ export class AdminCategoriesService {
       }
     }
 
-    return await this.prisma.category.update({
+    const updated = await this.prisma.category.update({
       where: { id },
       data: d,
     });
+
+    await this.clearCache(id);
+    return updated;
   }
 
   async remove(id: number) {
@@ -81,6 +97,8 @@ export class AdminCategoriesService {
     await this.prisma.category.delete({
       where: { id },
     });
+
+    await this.clearCache(id);
 
     return {
       message: 'Deleted successfully',

@@ -23,7 +23,6 @@ import {
   percentOf,
   splitEvenly,
   sumBy,
-  technicianFeeFor,
   tripFee,
   unitPrice,
 } from './booking.pricing.js';
@@ -39,16 +38,35 @@ interface PricedTool {
   depositAmount: number;
 }
 
+interface MissingTool {
+  toolId: number;
+  name: string;
+  requested: number;
+  added: number;
+}
+
+interface UnavailableTool {
+  toolId: number;
+  name: string;
+  unavailableCount: number;
+}
+
+export interface PackageNotice {
+  message: string;
+  missingTools: MissingTool[];
+}
+
 const confirmCartSelect = {
   id: true,
   bookingItems: {
     select: {
       id: true,
+      toolId: true,
       toolUnitId: true,
       packageId: true,
       hourlyPriceAtBooking: true,
       dailyPriceAtBooking: true,
-      tool: { select: { id: true, name: true, technicianFee: true } },
+      tool: { select: { name: true } },
     },
   },
   bookingPackages: {
@@ -71,7 +89,7 @@ export class CartService {
   // ==================== Cart ====================
 
   async getCart(customerId: number) {
-    const cart = await this.findActiveCart(customerId);
+    const cart = await this.findCart(customerId);
     return cart ? this.withSummary(cart) : null;
   }
 
@@ -87,11 +105,18 @@ export class CartService {
       return null;
     });
 
-    return { notice, cart: await this.getCart(customerId) };
+    const cart = (await this.getCart(customerId))!;
+
+    return {
+      notice,
+      expiresAt: cart.hold.expiresAt,
+      message: cart.hold.message,
+      cart,
+    };
   }
 
   async removeCartItem(customerId: number, itemId: number) {
-    const cart = await this.requireActiveCart(customerId);
+    const cart = await this.requireCart(customerId);
     const item = cart.bookingItems.find((i) => i.id === itemId);
 
     if (!item) {
@@ -106,7 +131,7 @@ export class CartService {
   }
 
   async removeCartPackage(customerId: number, packageId: number) {
-    const cart = await this.requireActiveCart(customerId);
+    const cart = await this.requireCart(customerId);
 
     if (!cart.bookingPackages.some((bp) => bp.package.id === packageId)) {
       throw new NotFoundException('الباقة غير موجودة في السلة');
@@ -121,7 +146,7 @@ export class CartService {
   }
 
   async setDelivery(customerId: number, dto: SetDeliveryDto) {
-    const cart = await this.requireActiveCart(customerId);
+    const cart = await this.requireCart(customerId);
     const trip = await this.tripDetails(dto);
 
     await this.prisma.$transaction([
@@ -149,20 +174,18 @@ export class CartService {
       : 0;
 
     const bookingId = await this.prisma.$transaction(async (tx) => {
+      // An expired hold does not block confirmation; availability is re-checked below.
       const cart = await tx.booking.findFirst({
-        where: {
-          customerId,
-          status: BookingStatus.INCART,
-          expiresAt: { gt: new Date() },
-        },
+        where: { customerId, status: BookingStatus.INCART },
         select: confirmCartSelect,
       });
 
       if (!cart || cart.bookingItems.length === 0) {
-        throw new BadRequestException('السلة فارغة أو انتهت مهلة الحجز المؤقت');
+        throw new BadRequestException('السلة فارغة');
       }
 
-      await this.rentUnits(tx, cart);
+      const unitIds = await this.secureCartUnits(tx, cart);
+      await this.rentUnits(tx, unitIds);
       const rentalTotal = await this.priceCart(tx, cart, dto, protectionPercent);
 
       await tx.booking.update({
@@ -177,10 +200,6 @@ export class CartService {
         },
       });
 
-      if (dto.needsTechnician) {
-        await this.createTechnicianRequest(tx, cart);
-      }
-
       return cart.id;
     });
 
@@ -190,9 +209,68 @@ export class CartService {
     });
   }
 
-  private async rentUnits(tx: Tx, cart: ConfirmCart) {
+  // Re-checks every cart unit under a row lock. A unit is still ours if it is AVAILABLE and not
+  // held by another cart whose hold is active. A taken unit is swapped for a free unit of the
+  // same tool (company units only for package lines). Returns the final unit ids to rent.
+  private async secureCartUnits(tx: Tx, cart: ConfirmCart) {
     const unitIds = cart.bookingItems.map((i) => i.toolUnitId!);
 
+    const freeRows = await tx.$queryRaw<{ id: number }[]>`
+      SELECT u.id FROM "ToolUnit" u
+      WHERE u.id IN (${Prisma.join(unitIds)})
+        AND u.status = 'AVAILABLE'
+        AND NOT EXISTS (
+          SELECT 1 FROM "BookingItem" bi
+          JOIN "Booking" b ON b.id = bi."bookingId"
+          WHERE bi."toolUnitId" = u.id
+            AND b.id <> ${cart.id}
+            AND b.status = 'INCART'
+            AND b."expiresAt" > NOW()
+        )
+      FOR UPDATE OF u`;
+
+    const freeIds = new Set(freeRows.map((r) => r.id));
+    const finalIds: number[] = [];
+    const unavailable = new Map<number, UnavailableTool>();
+
+    for (const item of cart.bookingItems) {
+      if (freeIds.has(item.toolUnitId!)) {
+        finalIds.push(item.toolUnitId!);
+        continue;
+      }
+
+      const [replacementId] = await this.pickUnits(tx, cart.id, item.toolId, 1, item.packageId !== null);
+
+      if (replacementId) {
+        await tx.bookingItem.update({
+          where: { id: item.id },
+          data: { toolUnitId: replacementId },
+        });
+        finalIds.push(replacementId);
+        continue;
+      }
+
+      const entry = unavailable.get(item.toolId) ?? {
+        toolId: item.toolId,
+        name: item.tool.name,
+        unavailableCount: 0,
+      };
+      entry.unavailableCount += 1;
+      unavailable.set(item.toolId, entry);
+    }
+
+    if (unavailable.size > 0) {
+      throw new BadRequestException({
+        message:
+          'عذراً، تم حجز بعض الأدوات التي اخترتها من قِبل مستخدم آخر بعد انتهاء مهلة الحجز المؤقت. يرجى مراجعة السلة وتحديث اختياراتك.',
+        unavailableTools: [...unavailable.values()],
+      });
+    }
+
+    return finalIds;
+  }
+
+  private async rentUnits(tx: Tx, unitIds: number[]) {
     const { count } = await tx.toolUnit.updateMany({
       where: { id: { in: unitIds }, status: ToolUnitStatus.AVAILABLE },
       data: { status: ToolUnitStatus.RENTED },
@@ -252,24 +330,6 @@ export class CartService {
     return rentalTotal;
   }
 
-  private async createTechnicianRequest(tx: Tx, cart: ConfirmCart) {
-    const { fee, toolsWithoutFee } = technicianFeeFor(cart.bookingItems.map((i) => i.tool));
-
-    if (toolsWithoutFee.length) {
-      throw new BadRequestException(
-        `لا يمكن طلب فني للأدوات التالية: ${toolsWithoutFee.join('، ')}`,
-      );
-    }
-
-    await tx.technicianAssignment.create({
-      data: {
-        bookingId: cart.id,
-        technicianFee: fee,
-        commissionRateAtBooking: await this.config.setting(SettingKey.TECHNICIAN_COMMISSION_RATE),
-      },
-    });
-  }
-
   // ==================== Adding tools & packages ====================
 
   private async addTool(tx: Tx, cartId: number, toolId: number, quantity: number) {
@@ -282,7 +342,7 @@ export class CartService {
       throw new NotFoundException('الأداة غير موجودة أو غير متاحة');
     }
 
-    const unitIds = await this.pickUnits(tx, tool.id, quantity, false);
+    const unitIds = await this.pickUnits(tx, cartId, tool.id, quantity, false);
     if (unitIds.length < quantity) {
       throw new ConflictException(
         `لا يتوفر حالياً سوى ${unitIds.length} نسخة من ${tool.name}`,
@@ -294,8 +354,8 @@ export class CartService {
     });
   }
 
-  // Returns a notice when the package had to be split into single tools.
-  private async addPackage(tx: Tx, cartId: number, packageId: number) {
+  // Returns a notice when the package could not be provided in full.
+  private async addPackage(tx: Tx, cartId: number, packageId: number): Promise<PackageNotice | null> {
     const pkg = await tx.package.findFirst({
       where: { id: packageId, isActive: true },
       select: {
@@ -307,6 +367,7 @@ export class CartService {
             tool: {
               select: {
                 id: true,
+                name: true,
                 hourlyPrice: true,
                 dailyPrice: true,
                 depositAmount: true,
@@ -330,7 +391,7 @@ export class CartService {
     }
 
     const allToolsActive = pkg.packageTools.every((pt) => pt.tool.isActive);
-    const picks = allToolsActive ? await this.pickPackageUnits(tx, pkg.packageTools) : null;
+    const picks = allToolsActive ? await this.pickPackageUnits(tx, cartId, pkg.packageTools) : null;
 
     if (picks) {
       await tx.bookingPackage.create({
@@ -344,27 +405,61 @@ export class CartService {
       return null;
     }
 
-    const activeTools = pkg.packageTools.filter((pt) => pt.tool.isActive);
-    if (activeTools.length === 0) {
-      throw new ConflictException('الباقة غير متاحة حالياً');
+    const { addedCount, missingTools } = await this.addAvailableTools(tx, cartId, pkg.packageTools);
+
+    if (addedCount === 0) {
+      throw new ConflictException(`لا تتوفر حالياً أي أداة من أدوات الباقة "${pkg.name}"`);
     }
 
-    for (const pt of activeTools) {
-      await this.addTool(tx, cartId, pt.tool.id, pt.quantity);
+    return {
+      message: `تعذّر توفير الباقة "${pkg.name}" كاملة، لذلك أُضيفت الأدوات المتاحة منها فقط بسعرها العادي ولا يُطبَّق خصم الباقة`,
+      missingTools,
+    };
+  }
+
+  // Package fallback: adds whatever units are available as normal single lines (no package price)
+  // and reports every tool that is inactive or short.
+  private async addAvailableTools(
+    tx: Tx,
+    cartId: number,
+    packageTools: { quantity: number; tool: PricedTool & { name: string; isActive: boolean } }[],
+  ) {
+    const missingTools: MissingTool[] = [];
+    let addedCount = 0;
+
+    for (const { tool, quantity } of packageTools) {
+      const unitIds = tool.isActive ? await this.pickUnits(tx, cartId, tool.id, quantity, false) : [];
+
+      if (unitIds.length > 0) {
+        await tx.bookingItem.createMany({
+          data: unitIds.map((unitId) => this.newLine(cartId, tool, unitId, null)),
+        });
+        addedCount += unitIds.length;
+      }
+
+      if (unitIds.length < quantity) {
+        missingTools.push({
+          toolId: tool.id,
+          name: tool.name,
+          requested: quantity,
+          added: unitIds.length,
+        });
+      }
     }
 
-    return `تعذر توفير الباقة "${pkg.name}" كاملة، فأُضيفت أدواتها المتاحة كأدوات مفردة بأسعارها العادية`;
+    return { addedCount, missingTools };
   }
 
   // Packages use company units only. Returns null if any tool is short.
   private async pickPackageUnits(
     tx: Tx,
+    cartId: number,
     packageTools: { quantity: number; tool: PricedTool }[],
   ) {
     const picks: { tool: PricedTool; unitIds: number[] }[] = [];
 
     for (const { tool, quantity } of packageTools) {
-      const unitIds = await this.pickUnits(tx, tool.id, quantity, true);
+      const unitIds = await this.pickUnits(tx, cartId, tool.id, quantity, true);
       if (unitIds.length < quantity) return null;
       picks.push({ tool, unitIds });
     }
@@ -372,9 +467,16 @@ export class CartService {
     return picks;
   }
 
-  // Locks and returns up to `quantity` AVAILABLE units that are not held by any active cart.
+  // Locks and returns up to `quantity` AVAILABLE units that are not already in this cart
+  // and not held by another cart whose hold is still active (expired carts no longer hold units).
   // SKIP LOCKED makes concurrent requests pick different units instead of the same one.
-  private async pickUnits(tx: Tx, toolId: number, quantity: number, companyOnly: boolean) {
+  private async pickUnits(
+    tx: Tx,
+    cartId: number,
+    toolId: number,
+    quantity: number,
+    companyOnly: boolean,
+  ) {
     const rows = await tx.$queryRaw<{ id: number }[]>`
       SELECT u.id FROM "ToolUnit" u
       WHERE u."toolId" = ${toolId}
@@ -385,7 +487,7 @@ export class CartService {
           JOIN "Booking" b ON b.id = bi."bookingId"
           WHERE bi."toolUnitId" = u.id
             AND b.status = 'INCART'
-            AND b."expiresAt" > NOW()
+            AND (b."expiresAt" > NOW() OR b.id = ${cartId})
         )
       ORDER BY u.code
       LIMIT ${quantity}
@@ -414,40 +516,31 @@ export class CartService {
 
   // ==================== Helpers ====================
 
-  private async findActiveCart(customerId: number) {
-    const cart = await this.prisma.booking.findFirst({
+  // An expired cart is kept with its items; only the exclusive hold on its units ends.
+  private findCart(customerId: number) {
+    return this.prisma.booking.findFirst({
       where: { customerId, status: BookingStatus.INCART },
       select: cartSelect,
     });
-
-    if (cart && this.isExpired(cart.expiresAt)) {
-      await this.prisma.booking.delete({ where: { id: cart.id } });
-      return null;
-    }
-
-    return cart;
   }
 
-  private async requireActiveCart(customerId: number) {
-    const cart = await this.findActiveCart(customerId);
+  private async requireCart(customerId: number) {
+    const cart = await this.findCart(customerId);
     if (!cart) {
-      throw new NotFoundException('السلة فارغة أو انتهت مهلة الحجز المؤقت');
+      throw new NotFoundException('السلة فارغة');
     }
     return cart;
   }
 
-  // The hold timer starts with the first item and is not extended by later additions.
+  // The hold timer starts with the first item and is never reset by later additions.
   private async getOrCreateCartId(tx: Tx, customerId: number) {
     const cart = await tx.booking.findFirst({
       where: { customerId, status: BookingStatus.INCART },
-      select: { id: true, expiresAt: true },
+      select: { id: true },
     });
 
-    if (cart && !this.isExpired(cart.expiresAt)) {
-      return cart.id;
-    }
     if (cart) {
-      await tx.booking.delete({ where: { id: cart.id } });
+      return cart.id;
     }
 
     const created = await tx.booking.create({
@@ -506,10 +599,10 @@ export class CartService {
   private async withSummary(cart: Cart) {
     const singleItems = cart.bookingItems.filter((i) => !i.packageId);
     const packages = cart.bookingPackages.map((bp) => bp.package);
-    const technician = technicianFeeFor(cart.bookingItems.map((i) => i.tool));
 
     return {
       ...cart,
+      hold: this.holdInfo(cart.expiresAt),
       summary: {
         perHour:
           sumBy(singleItems, (i) => i.hourlyPriceAtBooking) + sumBy(packages, (p) => p.hourlyPrice),
@@ -518,9 +611,20 @@ export class CartService {
         depositTotal: sumBy(cart.bookingItems, (i) => i.depositAmountAtBooking),
         deliveryTotal: (cart.delivery?.deliveryAmount ?? 0) + (cart.delivery?.collectionAmount ?? 0),
         protectionPercent: await this.config.setting(SettingKey.PROTECTION_FEE_PERCENT),
-        technicianFee: technician.fee,
-        technicianAvailable: technician.toolsWithoutFee.length === 0,
       },
+    };
+  }
+
+  private holdInfo(expiresAt: Date | null) {
+    const minutes = this.config.cartHoldMinutes;
+    const isActive = !this.isExpired(expiresAt);
+
+    return {
+      expiresAt,
+      isActive,
+      message: isActive
+        ? `الأدوات التي تختارها تُحجز لك مؤقتاً لمدة ${minutes} دقائق فقط لإتمام الحجز.`
+        : `لقد انتهت مدة الحجز المؤقت (${minutes} دقائق). لا تزال أدواتك في السلة، ولكن لم تعد محجوزة حصرياً لك وقد يتم حجزها من قِبل مستخدمين آخرين.`,
     };
   }
 

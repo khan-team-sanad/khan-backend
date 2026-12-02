@@ -10,6 +10,7 @@ import {
   IsString,
   Max,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { plainToInstance, Transform, Type } from 'class-transformer';
@@ -24,15 +25,18 @@ export class CreateToolUnitItemDto {
   @IsEnum(ToolUnitStatus)
   status?: ToolUnitStatus;
 
-  @IsOptional()
+  @IsBoolean({ message: 'يجب تحديد ما إذا كانت النسخة مملوكة لمالك (isOwnedByOwner)' })
+  isOwnedByOwner: boolean;
+
+  @ValidateIf((o: CreateToolUnitItemDto) => o.isOwnedByOwner === true)
   @Type(() => Number)
-  @IsInt()
+  @IsInt({ message: 'يجب اختيار المالك' })
   @Min(1)
   ownerId?: number;
 
-  @IsOptional()
+  @ValidateIf((o: CreateToolUnitItemDto) => o.isOwnedByOwner === true)
   @Type(() => Number)
-  @IsNumber()
+  @IsNumber({}, { message: 'نسبة عمولة المالك مطلوبة' })
   @Min(0)
   @Max(100)
   ownerCommissionRate?: number;

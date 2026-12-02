@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { PrismaModule } from './prisma/prisma.module.js';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { createKeyv } from '@keyv/redis';
 import { AuthModule } from './auth/auth.module.js';
 import { SeedModule } from './seed/seed.module.js';
 import { UserModule } from './user/user.module.js';
@@ -18,7 +19,21 @@ import { BookingModule } from './booking/booking.module.js';
   imports: [
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 60 }]),
     ConfigModule.forRoot({ isGlobal: true }),
-    CacheModule.register({ isGlobal: true, ttl: 10_000 }),
+    CacheModule.registerAsync({
+      isGlobal: true,
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => {
+        const host = config.get<string>('REDIS_HOST', 'localhost');
+        const port = config.get<string>('REDIS_PORT', '6379');
+        const password = config.get<string>('REDIS_PASSWORD');
+        const auth = password ? `:${encodeURIComponent(password)}@` : '';
+
+        return {
+          stores: [createKeyv(`redis://${auth}${host}:${port}`, { namespace: 'khan' })],
+          ttl: Number(config.get('CACHE_TTL_SECONDS', 3600)) * 1000,
+        };
+      },
+    }),
     PrismaModule,
     UserModule,
     AuthModule,

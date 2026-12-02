@@ -41,12 +41,3 @@ export function haversineKm(a: GeoPoint, b: GeoPoint) {
 export function tripFee(km: number, pricePerKm: number, minimumFee: number) {
   return Math.max(minimumFee, Math.round(km * pricePerKm));
 }
-
-// Technician fee is charged once per distinct tool; a tool without a fee blocks the request.
-export function technicianFeeFor(tools: { id: number; name: string; technicianFee: number }[]) {
-  const unique = [...new Map(tools.map((t) => [t.id, t])).values()];
-  return {
-    fee: unique.reduce((sum, t) => sum + t.technicianFee, 0),
-    toolsWithoutFee: unique.filter((t) => t.technicianFee <= 0).map((t) => t.name),
-  };
-}
