@@ -1,10 +1,10 @@
 import { ConflictException, Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { CreateBookingDto } from './dto/create-booking.dto.js';
+import { CreateBookingDto } from './dto/add-to-cart.dto.js';
 import { UpdateBookingDto } from './dto/update-booking.dto.js';
 import { BookingStatus } from '../common/enums/booking_status.js';
 import { CancelReason } from '../common/enums/cancel_reason.js';
-import { BookingItemToolDto } from './dto/create-booking.dto.js';
+import { BookingItemToolDto } from './dto/add-to-cart.dto.js';
 
 @Injectable()
 export class BookingService {

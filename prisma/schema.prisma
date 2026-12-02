@@ -1,18 +1,16 @@
 generator client {
   provider = "prisma-client"
-  output = "../src/generated/prisma"
+  output   = "../src/generated/prisma"
 }
 
 datasource db {
   provider = "postgresql"
-
 }
 
 // ==================== ENUMS ====================
 
-
-enum UserStatus{
-  ACTIVE 
+enum UserStatus {
+  ACTIVE
   BANNED
 }
 
@@ -93,16 +91,16 @@ enum PaymentType {
 // ==================== MODELS ====================
 
 model User {
-  id           Int      @id @default(autoincrement())
-  firstName     String
-  lastName String 
-  phone        String   @unique
-  password String
-  role         Role     @default(CUSTOMER)
-  status UserStatus @default(ACTIVE)
-  createdAt    DateTime @default(now())
+  id                    Int                    @id @default(autoincrement())
+  firstName             String
+  lastName              String
+  phone                 String                 @unique
+  password              String
+  role                  Role                   @default(CUSTOMER)
+  status                UserStatus             @default(ACTIVE)
+  createdAt             DateTime               @default(now())
   // Relations
-  sessions Session[]
+  sessions              Session[]
   ownedUnits            ToolUnit[]             @relation("OwnerToolUnits")
   customerBookings      Booking[]              @relation("CustomerBookings")
   cancelledBookings     Booking[]              @relation("CancelledBookings")
@@ -136,9 +134,9 @@ model Category {
   name        String   @unique
   description String?
   updatedAt   DateTime @updatedAt
-  createdAt  DateTime @default(now())
+  createdAt   DateTime @default(now())
   // Relations
-  tools Tool[]
+  tools       Tool[]
 }
 
 model Tool {
@@ -189,8 +187,6 @@ model ToolImage {
   tool Tool @relation(fields: [toolId], references: [id], onDelete: Cascade)
 }
 
-
-
 model Package {
   id          Int      @id @default(autoincrement())
   name        String   @unique
@@ -221,21 +217,21 @@ model PackageTool {
 }
 
 model Booking {
-  id                Int            @id @default(autoincrement())
-  code              String         @unique
-  customerId        Int
-  status            BookingStatus  @default(CONFIRMED)
-  rentalType        RentalType
-  startTime         DateTime
-  endTime           DateTime
-  deliveryMethod    DeliveryMethod
-  returnMethod      ReturnMethod
-  rentalTotal       Int
-  cancelledAt       DateTime?
-  cancelReason      CancelReason?
-  cancelledByUserId Int?
-  createdAt         DateTime       @default(now())
-
+  id                   Int                   @id @default(autoincrement())
+  code                 String?               @unique
+  customerId           Int
+  status               BookingStatus         @default(INCART)
+  rentalType           RentalType
+  startTime            DateTime?
+  endTime              DateTime?
+  deliveryMethod       DeliveryMethod
+  returnMethod         ReturnMethod
+  rentalTotal          Int
+  cancelledAt          DateTime?
+  cancelReason         CancelReason?
+  cancelledByUserId    Int?
+  createdAt            DateTime              @default(now())
+  expiresAt            DateTime?
   // Relations
   customer             User                  @relation("CustomerBookings", fields: [customerId], references: [id], onDelete: Restrict)
   cancelledByUser      User?                 @relation("CancelledBookings", fields: [cancelledByUserId], references: [id], onDelete: SetNull)
