@@ -1,108 +1,205 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { CreatePackageDto } from './dto/create-package.dto.js';
+import { CreatePackageDto, PackageToolItemDto } from './dto/create-package.dto.js';
 import { UpdatePackageDto } from './dto/update-package.dto.js';
+import * as fs from 'fs';
+import * as path from 'path';
 
 @Injectable()
 export class PackageService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) { }
 
-  // CREATE - POST /package
-  async create(d: CreatePackageDto) {
-    const { tools, ...data } = d;
-    try {
-      return await this.prisma.package.create({
-        data: {
-          ...data,
-          packageTools: tools
-            ? {
-                create: tools.map((t) => ({
-                  toolId: t.toolId,
-                  quantity: t.quantity,
-                })),
-              }
-            : undefined,
+  private readonly packageInclude = {
+    packageTools: {
+      include: {
+        tool: {
+          select: {
+            id: true,
+            name: true,
+            availableUnits: true,
+            isActive: true,
+            images: {
+              where: { isPrimary: true },
+              take: 1,
+            },
+          },
         },
-        include: { packageTools: { include: { tool: true } } },
-      });
-    } catch (e) {
-      if ((e as { code?: string }).code === 'P2002') {
-        throw new ConflictException('الباقة موجودة مسبقاً');
-      }
-      throw e;
+      },
+    },
+  };
+
+  private deletePhysicalFile(imageUrl: string) {
+    const cleanRelativePath = imageUrl.startsWith('/') ? imageUrl.slice(1) : imageUrl;
+    const fullPath = path.join(process.cwd(), cleanRelativePath);
+
+    if (fs.existsSync(fullPath)) {
+      fs.unlinkSync(fullPath);
     }
   }
 
-  // GET ALL - GET /package
-  async findAll() {
-    return this.prisma.package.findMany({
-      include: { packageTools: { include: { tool: true } } },
-      orderBy: { name: 'asc' },
+  private async validateTools(tools: PackageToolItemDto[]) {
+    const toolIds = tools.map((t) => t.toolId);
+    const uniqueIds = new Set(toolIds);
+
+    if (uniqueIds.size !== toolIds.length) {
+      throw new BadRequestException('لا يمكن تكرار نفس الأداة أكثر من مرة داخل الباقة');
+    }
+
+    const existingTools = await this.prisma.tool.findMany({
+      where: { id: { in: toolIds } },
+      select: { id: true },
+    });
+
+    if (existingTools.length !== toolIds.length) {
+      throw new BadRequestException('واحدة أو أكثر من الأدوات المحددة غير موجودة');
+    }
+  }
+
+  async create(dto: CreatePackageDto, imageUrl?: string) {
+    const existing = await this.prisma.package.findUnique({
+      where: { name: dto.name },
+    });
+
+    if (existing) {
+      if (imageUrl) this.deletePhysicalFile(imageUrl);
+      throw new ConflictException('يوجد باقة بنفس هذا الاسم مسبقاً');
+    }
+
+    try {
+      await this.validateTools(dto.tools);
+    } catch (error) {
+      if (imageUrl) this.deletePhysicalFile(imageUrl);
+      throw error;
+    }
+
+    return this.prisma.package.create({
+      data: {
+        name: dto.name,
+        description: dto.description,
+        imageUrl,
+        hourlyPrice: dto.hourlyPrice,
+        dailyPrice: dto.dailyPrice,
+        packageTools: {
+          create: dto.tools,
+        },
+      },
+      include: this.packageInclude,
     });
   }
 
-  // GET BY ID - GET /package/:id
-  async findOne(id: number) {
+  async getAll(onlyActive = true) {
+    return this.prisma.package.findMany({
+      where: onlyActive ? { isActive: true } : undefined,
+      orderBy: { createdAt: 'desc' },
+      include: this.packageInclude,
+    });
+  }
+
+  async getById(id: number) {
     const pkg = await this.prisma.package.findUnique({
       where: { id },
-      include: { packageTools: { include: { tool: true } }, bookingPackages: true },
+      include: this.packageInclude,
     });
 
     if (!pkg) {
-      throw new NotFoundException(`Package with ID #${id} not found`);
+      throw new NotFoundException(`الباقة ذات المعرّف (${id}) غير موجودة`);
     }
 
     return pkg;
   }
 
-  // UPDATE - PATCH /package/:id
-  async update(id: number, d: UpdatePackageDto) {
-    await this.findOne(id);
+  async update(id: number, dto: UpdatePackageDto, newImageUrl?: string) {
+    const currentPkg = await this.getById(id);
 
-    const { tools, ...data } = d;
-    try {
-      return await this.prisma.package.update({
-        where: { id },
-        data: {
-          ...data,
-          packageTools: tools
-            ? {
-                deleteMany: {},
-                create: tools.map((t) => ({
-                  toolId: t.toolId,
-                  quantity: t.quantity,
-                })),
-              }
-            : undefined,
-        },
-        include: { packageTools: { include: { tool: true } } },
+    if (dto.name && dto.name !== currentPkg.name) {
+      const nameTaken = await this.prisma.package.findUnique({
+        where: { name: dto.name },
       });
-    } catch (e) {
-      if ((e as { code?: string }).code === 'P2002') {
-        throw new ConflictException('الباقة موجودة مسبقاً');
+
+      if (nameTaken) {
+        if (newImageUrl) this.deletePhysicalFile(newImageUrl);
+        throw new ConflictException('يوجد باقة أخرى بنفس هذا الاسم');
       }
-      throw e;
     }
+
+    const updated = await this.prisma.package.update({
+      where: { id },
+      data: {
+        ...dto,
+        imageUrl: newImageUrl,
+      },
+      include: this.packageInclude,
+    });
+
+    if (newImageUrl && currentPkg.imageUrl) {
+      this.deletePhysicalFile(currentPkg.imageUrl);
+    }
+
+    return updated;
   }
 
-  // TOGGLE ACTIVE - PATCH /package/:id/toggle-active
-  // NOTE: Requires adding `isActive Boolean @default(true)` to Package model in schema.prisma
   async toggleActive(id: number) {
-    const pkg = await this.findOne(id);
+    const pkg = await this.getById(id);
 
     return this.prisma.package.update({
       where: { id },
       data: { isActive: !pkg.isActive },
-      include: { packageTools: { include: { tool: true } } },
+      include: this.packageInclude,
     });
   }
 
-  // DELETE - DELETE /package/:id
-  async remove(id: number) {
-    await this.findOne(id);
+  async addToolToPackage(packageId: number, dto: PackageToolItemDto) {
+    await this.getById(packageId);
 
-    return this.prisma.package.delete({
-      where: { id },
+    const tool = await this.prisma.tool.findUnique({
+      where: { id: dto.toolId },
     });
+    if (!tool) {
+      throw new NotFoundException(`الأداة ذات المعرّف (${dto.toolId}) غير موجودة`);
+    }
+
+    await this.prisma.packageTool.upsert({
+      where: {
+        packageId_toolId: { packageId, toolId: dto.toolId },
+      },
+      update: {
+        quantity: dto.quantity ?? 1,
+      },
+      create: {
+        packageId,
+        toolId: dto.toolId,
+        quantity: dto.quantity ?? 1,
+      },
+    });
+
+    return this.getById(packageId);
+  }
+
+  async removeToolFromPackage(packageId: number, toolId: number) {
+    const pkg = await this.getById(packageId);
+
+    const existsInPackage = pkg.packageTools.some((pt) => pt.toolId === toolId);
+    if (!existsInPackage) {
+      throw new NotFoundException('هذه الأداة غير موجودة داخل الباقة');
+    }
+
+    if (pkg.packageTools.length <= 1) {
+      throw new BadRequestException(
+        'لا يمكن حذف آخر أداة؛ يجب أن تحتوي الباقة على أداة واحدة على الأقل',
+      );
+    }
+
+    await this.prisma.packageTool.delete({
+      where: {
+        packageId_toolId: { packageId, toolId },
+      },
+    });
+
+    return this.getById(packageId);
   }
 }

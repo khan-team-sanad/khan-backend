@@ -13,6 +13,7 @@ import { ToolModule } from './tool/tool.module.js';
 import { ToolUnitModule } from './tool-unit/tool-unit.module.js';
 import { ToolImageModule } from './tool-image/tool-image.module.js';
 import { SettingModule } from './setting/setting.module.js';
+import { PackageModule } from './package/package.module.js';
 
 @Module({
   imports: [
@@ -29,6 +30,7 @@ import { SettingModule } from './setting/setting.module.js';
     ToolUnitModule,
     ToolImageModule,
     SettingModule,
+    PackageModule
   ],
   controllers: [],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
