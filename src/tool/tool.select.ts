@@ -4,9 +4,10 @@ import {
   primaryImageSelect,
   toolImageSelect,
 } from '../common/selects/shared.select.js';
-import { toolUnitSelect } from '../tool-unit/tool-unit.select.js';
 
-const toolPricingSelect = {
+// Public shapes. Admin shapes live in src/admin/tools/admin-tools.select.ts
+
+export const toolPricingSelect = {
   id: true,
   name: true,
   hourlyPrice: true,
@@ -14,8 +15,6 @@ const toolPricingSelect = {
   depositAmount: true,
   technicianFee: true,
 } satisfies Prisma.ToolSelect;
-
-// ==================== Customer / visitor ====================
 
 // GET /tools (catalog card)
 export const toolListSelect = {
@@ -39,38 +38,6 @@ export const toolDetailSelect = {
     select: {
       quantity: true,
       package: { select: { id: true, name: true } },
-    },
-  },
-} satisfies Prisma.ToolSelect;
-
-// ==================== Admin ====================
-
-// GET /tools/admin
-export const toolAdminListSelect = {
-  ...toolListSelect,
-  isActive: true,
-  createdAt: true,
-  _count: { select: { units: true } },
-} satisfies Prisma.ToolSelect;
-
-// GET /tools/admin/:id, and the result of create / update
-export const toolAdminDetailSelect = {
-  ...toolPricingSelect,
-  description: true,
-  safetyVideoUrl: true,
-  isActive: true,
-  createdAt: true,
-  updatedAt: true,
-  category: { select: categoryBriefSelect },
-  images: {
-    select: toolImageSelect,
-    orderBy: [{ isPrimary: 'desc' }, { id: 'asc' }],
-  },
-  units: { select: toolUnitSelect, orderBy: { code: 'asc' } },
-  packageTools: {
-    select: {
-      quantity: true,
-      package: { select: { id: true, name: true, isActive: true } },
     },
   },
 } satisfies Prisma.ToolSelect;

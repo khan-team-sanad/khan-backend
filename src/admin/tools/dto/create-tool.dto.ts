@@ -13,7 +13,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { plainToInstance, Transform, Type } from 'class-transformer';
-import { ToolUnitStatus } from '../../generated/prisma/enums.js';
+import { ToolUnitStatus } from '../../../generated/prisma/enums.js';
 
 export class CreateToolUnitItemDto {
   @IsString()

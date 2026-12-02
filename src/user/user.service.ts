@@ -2,28 +2,13 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateUserDto } from './dto/create-user.dto.js';
 import { EnumRoles } from '../common/enums/enum_Roles.js';
-import { CreateUserByAdminDto } from './dto/create-user-byAdmin.js';
-import * as bcrypt from 'bcrypt';
 import { UpdateUserDto } from './dto/update-user.dto.js';
+
+// Self-service + registration helper. Admin user management lives in src/admin/users.
 @Injectable()
 export class UserService {
   constructor(private readonly prisma: PrismaService
   ) { }
-
-  private normaliseNumber(phone: string): string {
-    const cleaned = phone.trim();
-
-    if (cleaned.startsWith('00963')) {
-      return '+963' + cleaned.slice(5);
-    }
-
-    if (cleaned.startsWith('09')) {
-      return '+963' + cleaned.slice(1);
-    }
-
-    return cleaned;
-  }
-
 
   async createUser(d: CreateUserDto) {
     try {
@@ -38,38 +23,6 @@ export class UserService {
       }
       throw e;
     }
-  }
-
-  async createUserByAdmin(d: CreateUserByAdminDto) {
-    const phone = this.normaliseNumber(d.phone);
-
-    const existingUser = await this.prisma.user.findUnique({
-      where: { phone },
-    });
-    if (existingUser) {
-      throw new ConflictException('الحساب موجود مسبقاً');
-    }
-
-    const passwordHash = await bcrypt.hash(d.password, 10);
-
-    return await this.prisma.user.create({
-        data: {
-          ...d ,
-          password : passwordHash ,
-          phone 
-        } ,
-        omit: { password: true },
-      });
-
-
-
-  }
-
-
-  async findAll() {
-    return this.prisma.user.findMany({
-      omit: { password: true },
-    });
   }
 
   async findOne(id: number) {

@@ -2,9 +2,6 @@ import {
   Body,
   Controller,
   Get,
-  Param,
-  ParseIntPipe,
-  Patch,
   Post,
   Req,
   UseGuards,
@@ -15,9 +12,6 @@ import { CurrentUser } from '../common/decoraters/user.decorater.js';
 import { JwtAuthGuard } from './jwt-auth.guard.js';
 import { CreateUserDto } from '../user/dto/create-user.dto.js';
 import type { Request } from 'express';
-import { RolesGuard } from '../common/guards/guards.roles.js';
-import { Roles } from '../common/decoraters/roles.decorater.js';
-import { EnumRoles } from '../common/enums/enum_Roles.js';
 import { Throttle } from '@nestjs/throttler';
 import { VerifyOtpDto } from './dto/verifyOtpDto.js';
 import { LoginDto } from './dto/Login.dto.js';
@@ -89,19 +83,5 @@ export class AuthController {
   @Get('sessions')
   getMyActiveSessions(@CurrentUser('id') userId: number) {
     return this.authService.activeSessions(userId);
-  }
-
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(EnumRoles.ADMIN)
-  @Patch('block/:id')
-  blockUser(@Param('id', ParseIntPipe) id: number) {
-    return this.authService.blockUser(id);
-  }
-
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(EnumRoles.ADMIN)
-  @Patch('unban/:id')
-  unbanUser(@Param('id', ParseIntPipe) id: number) {
-    return this.authService.unban(id);
   }
 }

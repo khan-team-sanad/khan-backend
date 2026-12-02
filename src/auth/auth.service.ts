@@ -351,53 +351,8 @@ export class AuthService {
     };
   }
 
-  // ==================== 4. BAN & SESSIONS ====================
-
-  async blockUser(userId: number) {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-    });
-    if (!user) {
-      throw new NotFoundException(`المستخدم صاحب المعرف ${userId} غير موجود`);
-    }
-
-    const [, banned] = await this.prisma.$transaction([
-      this.prisma.session.updateMany({
-        where: { userId, revokedAt: null },
-        data: { revokedAt: new Date() },
-      }),
-      this.prisma.user.update({
-        where: { id: userId },
-        data: { status: userStatus.BANNED },
-        omit: { password: true },
-      }),
-    ]);
-
-    return {
-      banned,
-      message: 'تم حظر المستخدم بنجاح',
-    };
-  }
-
-  async unban(id: number) {
-    const user = await this.prisma.user.findUnique({
-      where: { id },
-    });
-    if (!user) {
-      throw new NotFoundException(`المستخدم صاحب المعرف ${id} غير موجود`);
-    }
-
-    const active = await this.prisma.user.update({
-      where: { id },
-      data: { status: userStatus.ACTIVE },
-      omit: { password: true },
-    });
-
-    return {
-      active,
-      message: 'تم رفع الحظر بنجاح',
-    };
-  }
+  // ==================== 4. SESSIONS ====================
+  // (Ban / unban moved to src/admin/users)
 
   async logout(sid: number) {
     const session = await this.prisma.session.findUnique({

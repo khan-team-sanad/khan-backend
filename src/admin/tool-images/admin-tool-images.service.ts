@@ -3,13 +3,13 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service.js';
+import { PrismaService } from '../../prisma/prisma.service.js';
 import * as fs from 'fs';
 import * as path from 'path';
-import { toolImageSelect } from '../common/selects/shared.select.js';
+import { toolImageSelect } from '../../common/selects/shared.select.js';
 
 @Injectable()
-export class ToolImageService {
+export class AdminToolImagesService {
   constructor(private readonly prisma: PrismaService) {}
 
   private deletePhysicalFile(imageUrl: string) {
@@ -80,7 +80,7 @@ export class ToolImageService {
     const image = await this.findOne(id);
 
     if (image.isPrimary) {
-      const { toolId, ...result } = image;
+      const { toolId: _toolId, ...result } = image;
       return result;
     }
 

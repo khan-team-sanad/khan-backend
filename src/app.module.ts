@@ -10,10 +10,8 @@ import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 import { OtpModule } from './otp/otp.module.js';
 import { CategoryModule } from './category/category.module.js';
 import { ToolModule } from './tool/tool.module.js';
-import { ToolUnitModule } from './tool-unit/tool-unit.module.js';
-import { ToolImageModule } from './tool-image/tool-image.module.js';
-import { SettingModule } from './setting/setting.module.js';
 import { PackageModule } from './package/package.module.js';
+import { AdminModule } from './admin/admin.module.js';
 
 @Module({
   imports: [
@@ -27,10 +25,8 @@ import { PackageModule } from './package/package.module.js';
     OtpModule,
     CategoryModule,
     ToolModule,
-    ToolUnitModule,
-    ToolImageModule,
-    SettingModule,
-    PackageModule
+    PackageModule,
+    AdminModule,
   ],
   controllers: [],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

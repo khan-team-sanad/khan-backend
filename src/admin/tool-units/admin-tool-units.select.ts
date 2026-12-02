@@ -1,5 +1,5 @@
-import { Prisma } from '../generated/prisma/client.js';
-import { userBriefSelect } from '../common/selects/shared.select.js';
+import { Prisma } from '../../generated/prisma/client.js';
+import { userBriefSelect } from '../../common/selects/shared.select.js';
 
 // A unit as seen by the admin (inside a tool, or on its own).
 export const toolUnitSelect = {

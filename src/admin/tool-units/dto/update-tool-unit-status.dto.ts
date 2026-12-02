@@ -1,5 +1,5 @@
 import { IsEnum } from 'class-validator';
-import { ToolUnitStatus } from '../../common/enums/toolUnit_status.js';
+import { ToolUnitStatus } from '../../../common/enums/toolUnit_status.js';
 
 export class UpdateToolUnitStatusDto {
   @IsEnum([

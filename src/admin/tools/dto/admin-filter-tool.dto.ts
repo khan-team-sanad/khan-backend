@@ -1,5 +1,5 @@
 import { IsBoolean, IsOptional } from "class-validator";
-import { FilterToolDto } from "./filter-tool.dto.js";
+import { FilterToolDto } from "../../../tool/dto/filter-tool.dto.js";
 import { Transform } from "class-transformer";
 
 export class AdminFilterToolDto extends FilterToolDto {

@@ -4,12 +4,12 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service.js';
+import { PrismaService } from '../../prisma/prisma.service.js';
 import { CreateToolUnitDto } from './dto/create-tool-unit.dto.js';
 import { UpdateToolUnitDto } from './dto/update-tool-unit.dto.js';
-import { ToolUnitStatus } from '../common/enums/toolUnit_status.js';
-import { EnumRoles } from '../common/enums/enum_Roles.js';
-import { toolUnitWithToolSelect } from './tool-unit.select.js';
+import { ToolUnitStatus } from '../../common/enums/toolUnit_status.js';
+import { EnumRoles } from '../../common/enums/enum_Roles.js';
+import { toolUnitWithToolSelect } from './admin-tool-units.select.js';
 
 export interface UnitValidationInput {
   code: string;
@@ -18,7 +18,7 @@ export interface UnitValidationInput {
 }
 
 @Injectable()
-export class ToolUnitService {
+export class AdminToolUnitsService {
   constructor(private readonly prisma: PrismaService) { }
 
   async validateUnitsData(units: UnitValidationInput[], excludeUnitId?: number) {

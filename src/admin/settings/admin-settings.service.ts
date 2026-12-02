@@ -1,9 +1,9 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service.js';
+import { PrismaService } from '../../prisma/prisma.service.js';
 import { UpdateSettingDto } from './dto/update-setting.dto.js';
 
 @Injectable()
-export class SettingService {
+export class AdminSettingsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async getAll() {
