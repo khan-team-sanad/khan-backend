@@ -1,0 +1,110 @@
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service.js';
+import * as fs from 'fs';
+import * as path from 'path';
+
+@Injectable()
+export class ToolImageService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  private deletePhysicalFile(imageUrl: string) {
+    const cleanRelativePath = imageUrl.startsWith('/')
+      ? imageUrl.slice(1)
+      : imageUrl;
+    const fullPath = path.join(process.cwd(), cleanRelativePath);
+
+    if (fs.existsSync(fullPath)) {
+      fs.unlinkSync(fullPath);
+    }
+  }
+
+  private cleanupUploadedFiles(files: Express.Multer.File[]) {
+    for (const file of files) {
+      this.deletePhysicalFile(`/uploads/tools/images/${file.filename}`);
+    }
+  }
+
+  async createMany(toolId: number, files: Express.Multer.File[]) {
+    const tool = await this.prisma.tool.findUnique({
+      where: { id: toolId },
+    });
+
+    if (!tool) {
+      this.cleanupUploadedFiles(files);
+      throw new NotFoundException(`الأداة رقم #${toolId} غير موجودة`);
+    }
+
+    try {
+      const imagesData = files.map((file) => ({
+        toolId,
+        imageUrl: `/uploads/tools/images/${file.filename}`,
+        isPrimary: false,
+      }));
+
+      await this.prisma.toolImage.createMany({
+        data: imagesData,
+      });
+
+      return this.prisma.toolImage.findMany({
+        where: { toolId },
+        orderBy: [{ isPrimary: 'desc' }, { id: 'asc' }],
+      });
+    } catch (e) {
+      this.cleanupUploadedFiles(files);
+      throw e;
+    }
+  }
+
+  async findOne(id: number) {
+    const image = await this.prisma.toolImage.findUnique({
+      where: { id },
+      include: { tool: { select: { id: true, name: true } } },
+    });
+
+    if (!image) {
+      throw new NotFoundException(`الصورة رقم #${id} غير موجودة`);
+    }
+
+    return image;
+  }
+
+  async setPrimary(id: number) {
+    const image = await this.findOne(id);
+
+    if (image.isPrimary) {
+      return image;
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      await tx.toolImage.updateMany({
+        where: { toolId: image.toolId, isPrimary: true },
+        data: { isPrimary: false },
+      });
+
+      return tx.toolImage.update({
+        where: { id },
+        data: { isPrimary: true },
+        include: { tool: { select: { id: true, name: true } } },
+      });
+    });
+  }
+
+  async remove(id: number) {
+    const image = await this.findOne(id);
+
+    if (image.isPrimary) {
+      throw new BadRequestException(
+        'لا يمكن حذف الصورة الرئيسية للأداة، يرجى تعيين صورة أخرى كرئيسية أولاً',
+      );
+    }
+
+    await this.prisma.toolImage.delete({ where: { id } });
+    this.deletePhysicalFile(image.imageUrl);
+
+    return { message: 'تم حذف الصورة بنجاح' };
+  }
+}

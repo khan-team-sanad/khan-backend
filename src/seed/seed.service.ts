@@ -31,8 +31,9 @@ export class SeedService implements OnModuleInit {
 
     const rawAdminPassword = this.configService.getOrThrow<string>('ADMIN_PASSWORD');
     const adminPassword = await bcrypt.hash(rawAdminPassword, 10);
-    const defaultCustomerPassword = await bcrypt.hash('123456784', 10);
+    const defaultPassword = await bcrypt.hash('123456784', 10);
 
+    // 1. المستخدمون (Admin + Customer + Owner)
     await this.prisma.user.createMany({
       data: [
         {
@@ -47,7 +48,7 @@ export class SeedService implements OnModuleInit {
           firstName: 'سارة',
           lastName: 'الأحمد',
           phone: '+963922222222',
-          password: defaultCustomerPassword,
+          password: defaultPassword,
           role: 'CUSTOMER',
           status: userStatus.ACTIVE,
         },
@@ -55,21 +56,115 @@ export class SeedService implements OnModuleInit {
           firstName: 'كريم',
           lastName: 'المصري',
           phone: '+963933333333',
-          password: defaultCustomerPassword,
-          role: 'CUSTOMER',
-          status: userStatus.ACTIVE,
-        },
-        {
-          firstName: 'ليلى',
-          lastName: 'الحسن',
-          phone: '+963944444444',
-          password: defaultCustomerPassword,
-          role: 'CUSTOMER',
+          password: defaultPassword,
+          role: 'OWNER',
           status: userStatus.ACTIVE,
         },
       ],
       skipDuplicates: true,
     });
+
+    // 2. الأقسام (2 Categories)
+    const constructionCategory = await this.prisma.category.upsert({
+      where: { name: 'معدات البناء والحفر' },
+      update: {},
+      create: {
+        name: 'معدات البناء والحفر',
+        description: 'مثاقب، مطارق تكسير، ومعدات أعمال البناء الثقيلة والخفيفة',
+      },
+    });
+
+    const carpentryCategory = await this.prisma.category.upsert({
+      where: { name: 'معدات النجارة والحدادة' },
+      update: {},
+      create: {
+        name: 'معدات النجارة والحدادة',
+        description: 'مناشير كهربائية، جلاخات، وأدوات قص وتشكيل الأخشاب والمعادن',
+      },
+    });
+
+    // 3. الأدوات (2 Tools - كمية 1 لكل أداة ومملوكة للشركة)
+    await this.prisma.tool.create({
+      data: {
+        name: 'مثقاب كهربائي مطرقي 800 واط',
+        description: 'مثقاب احترافي للحفر في الخرسانة والمعادن مع حقيبة كاملة',
+        categoryId: constructionCategory.id,
+        hourlyPrice: 5000,
+        dailyPrice: 25000,
+        depositAmount: 50000,
+        technicianFee: 10000,
+        availableUnits: 1,
+        isActive: true,
+        units: {
+          create: [
+            {
+              code: 'COMP-DRILL-01',
+              ownerId: null,
+            },
+          ],
+        },
+        images: {
+          create: [
+            {
+              imageUrl: 'uploads/tools/default-drill.jpg',
+              isPrimary: true,
+            },
+          ],
+        },
+      },
+    });
+
+    await this.prisma.tool.create({
+      data: {
+        name: 'منشار دائري كهربائي 1400 واط',
+        description: 'منشار دقيق لقص الألواح الخشبية بزاوية قابلة للتعديل',
+        categoryId: carpentryCategory.id,
+        hourlyPrice: 6000,
+        dailyPrice: 30000,
+        depositAmount: 60000,
+        technicianFee: 12000,
+        availableUnits: 1,
+        isActive: true,
+        units: {
+          create: [
+            {
+              code: 'COMP-SAW-01',
+              ownerId: null,
+            },
+          ],
+        },
+        images: {
+          create: [
+            {
+              imageUrl: 'uploads/tools/default-saw.jpg',
+              isPrimary: true,
+            },
+          ],
+        },
+      },
+    });
+
+    // 4. الإعدادات الأساسية (Settings)
+    const admin = await this.prisma.user.findUniqueOrThrow({
+      where: { phone: this.adminPhone },
+    });
+
+    const defaultSettings = [
+      { key: 'PROTECTION_FEE_PERCENT', value: 10 },
+      { key: 'TECHNICIAN_COMMISSION_RATE', value: 80 },
+    ];
+
+    for (const setting of defaultSettings) {
+      await this.prisma.setting.upsert({
+        where: { key: setting.key },
+        update: {},
+        create: {
+          key: setting.key,
+          value: setting.value,
+          updatedByAdminId: admin.id,
+        },
+      });
+    }
 
     console.log('Seeded successfully');
   }
