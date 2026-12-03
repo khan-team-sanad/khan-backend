@@ -18,6 +18,7 @@ import { SetDeliveryDto } from './dto/request/customer/set-delivery.dto.js';
 import { ConfirmBookingDto } from './dto/request/customer/confirm-booking.dto.js';
 import { BookingConfigService, SettingKey } from './booking-config.service.js';
 import { bookingDetailSelect, cartSelect } from './booking.select.js';
+import { serializableTransaction } from '../common/utils/serializable-transaction.js';
 import {
   haversineKm,
   percentOf,
@@ -94,7 +95,7 @@ export class CartService {
   }
 
   async addToCart(customerId: number, dto: AddToCartDto) {
-    const notice = await this.prisma.$transaction(async (tx) => {
+    const notice = await serializableTransaction(this.prisma, async (tx) => {
       const cartId = await this.getOrCreateCartId(tx, customerId);
 
       if (dto.packageId) {
@@ -173,7 +174,7 @@ export class CartService {
       ? await this.config.setting(SettingKey.PROTECTION_FEE_PERCENT)
       : 0;
 
-    const bookingId = await this.prisma.$transaction(async (tx) => {
+    const bookingId = await serializableTransaction(this.prisma, async (tx) => {
       // An expired hold does not block confirmation; availability is re-checked below.
       const cart = await tx.booking.findFirst({
         where: { customerId, status: BookingStatus.INCART },
@@ -209,27 +210,30 @@ export class CartService {
     });
   }
 
-  // Re-checks every cart unit under a row lock. A unit is still ours if it is AVAILABLE and not
-  // held by another cart whose hold is active. A taken unit is swapped for a free unit of the
-  // same tool (company units only for package lines). Returns the final unit ids to rent.
+  // Re-checks every cart unit. A unit is still ours if it is AVAILABLE and not held by another
+  // cart whose hold is active. A taken unit is swapped for a free unit of the same tool
+  // (company units only for package lines). Returns the final unit ids to rent.
   private async secureCartUnits(tx: Tx, cart: ConfirmCart) {
     const unitIds = cart.bookingItems.map((i) => i.toolUnitId!);
 
-    const freeRows = await tx.$queryRaw<{ id: number }[]>`
-      SELECT u.id FROM "ToolUnit" u
-      WHERE u.id IN (${Prisma.join(unitIds)})
-        AND u.status = 'AVAILABLE'
-        AND NOT EXISTS (
-          SELECT 1 FROM "BookingItem" bi
-          JOIN "Booking" b ON b.id = bi."bookingId"
-          WHERE bi."toolUnitId" = u.id
-            AND b.id <> ${cart.id}
-            AND b.status = 'INCART'
-            AND b."expiresAt" > NOW()
-        )
-      FOR UPDATE OF u`;
+    const freeUnits = await tx.toolUnit.findMany({
+      where: {
+        id: { in: unitIds },
+        status: ToolUnitStatus.AVAILABLE,
+        bookingItems: {
+          none: {
+            booking: {
+              id: { not: cart.id },
+              status: BookingStatus.INCART,
+              expiresAt: { gt: new Date() },
+            },
+          },
+        },
+      },
+      select: { id: true },
+    });
 
-    const freeIds = new Set(freeRows.map((r) => r.id));
+    const freeIds = new Set(freeUnits.map((u) => u.id));
     const finalIds: number[] = [];
     const unavailable = new Map<number, UnavailableTool>();
 
@@ -467,9 +471,9 @@ export class CartService {
     return picks;
   }
 
-  // Locks and returns up to `quantity` AVAILABLE units that are not already in this cart
-  // and not held by another cart whose hold is still active (expired carts no longer hold units).
-  // SKIP LOCKED makes concurrent requests pick different units instead of the same one.
+  // Returns up to `quantity` AVAILABLE units that are not already in this cart and not held by
+  // another cart whose hold is still active (expired carts no longer hold units).
+  // Two requests picking the same unit at once are caught by the SERIALIZABLE transaction.
   private async pickUnits(
     tx: Tx,
     cartId: number,
@@ -477,23 +481,26 @@ export class CartService {
     quantity: number,
     companyOnly: boolean,
   ) {
-    const rows = await tx.$queryRaw<{ id: number }[]>`
-      SELECT u.id FROM "ToolUnit" u
-      WHERE u."toolId" = ${toolId}
-        AND u.status = 'AVAILABLE'
-        ${companyOnly ? Prisma.sql`AND u."ownerId" IS NULL` : Prisma.empty}
-        AND NOT EXISTS (
-          SELECT 1 FROM "BookingItem" bi
-          JOIN "Booking" b ON b.id = bi."bookingId"
-          WHERE bi."toolUnitId" = u.id
-            AND b.status = 'INCART'
-            AND (b."expiresAt" > NOW() OR b.id = ${cartId})
-        )
-      ORDER BY u.code
-      LIMIT ${quantity}
-      FOR UPDATE OF u SKIP LOCKED`;
+    const units = await tx.toolUnit.findMany({
+      where: {
+        toolId,
+        status: ToolUnitStatus.AVAILABLE,
+        ...(companyOnly && { ownerId: null }),
+        bookingItems: {
+          none: {
+            booking: {
+              status: BookingStatus.INCART,
+              OR: [{ expiresAt: { gt: new Date() } }, { id: cartId }],
+            },
+          },
+        },
+      },
+      orderBy: { code: 'asc' },
+      take: quantity,
+      select: { id: true },
+    });
 
-    return rows.map((r) => r.id);
+    return units.map((u) => u.id);
   }
 
   private newLine(

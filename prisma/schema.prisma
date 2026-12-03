@@ -175,6 +175,8 @@ model ToolUnit {
   tool         Tool          @relation(fields: [toolId], references: [id], onDelete: Cascade)
   owner        User?         @relation("OwnerToolUnits", fields: [ownerId], references: [id], onDelete: SetNull)
   bookingItems BookingItem[]
+
+  @@index([toolId])
 }
 
 model ToolImage {
@@ -293,6 +295,8 @@ model BookingItem {
   package      Package?      @relation(fields: [packageId], references: [id], onDelete: SetNull)
   inspection   Inspection?
   ownerEarning OwnerEarning?
+
+  @@index([toolUnitId])
 }
 
 model Inspection {

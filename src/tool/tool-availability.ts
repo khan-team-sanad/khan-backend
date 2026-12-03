@@ -1,4 +1,4 @@
-import { Prisma } from '../generated/prisma/client.js';
+import { BookingStatus, Prisma, ToolUnitStatus } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 export const AvailabilityStatus = {
@@ -21,28 +21,28 @@ export async function getToolsAvailability(prisma: PrismaService, toolIds: numbe
   const result = new Map<number, ToolAvailability>();
   if (toolIds.length === 0) return result;
 
-  const rows = await prisma.$queryRaw<{ toolId: number; availableCount: number; inCartCount: number }[]>`
-    SELECT u."toolId" AS "toolId",
-      COUNT(*) FILTER (WHERE h.held IS NULL)::int AS "availableCount",
-      COUNT(*) FILTER (WHERE h.held IS NOT NULL)::int AS "inCartCount"
-    FROM "ToolUnit" u
-    LEFT JOIN LATERAL (
-      SELECT 1 AS held FROM "BookingItem" bi
-      JOIN "Booking" b ON b.id = bi."bookingId"
-      WHERE bi."toolUnitId" = u.id
-        AND b.status = 'INCART'
-        AND b."expiresAt" > NOW()
-      LIMIT 1
-    ) h ON TRUE
-    WHERE u.status = 'AVAILABLE'
-      AND u."toolId" IN (${Prisma.join(toolIds)})
-    GROUP BY u."toolId"`;
+  const activeHold: Prisma.BookingItemWhereInput = {
+    booking: { status: BookingStatus.INCART, expiresAt: { gt: new Date() } },
+  };
 
-  const counts = new Map(rows.map((r) => [r.toolId, r]));
+  const countPerTool = (bookingItems: Prisma.BookingItemListRelationFilter) =>
+    prisma.toolUnit.groupBy({
+      by: ['toolId'],
+      where: { toolId: { in: toolIds }, status: ToolUnitStatus.AVAILABLE, bookingItems },
+      _count: { _all: true },
+    });
+
+  const [freeRows, heldRows] = await Promise.all([
+    countPerTool({ none: activeHold }),
+    countPerTool({ some: activeHold }),
+  ]);
+
+  const free = new Map(freeRows.map((r) => [r.toolId, r._count._all]));
+  const held = new Map(heldRows.map((r) => [r.toolId, r._count._all]));
 
   for (const id of toolIds) {
-    const availableCount = counts.get(id)?.availableCount ?? 0;
-    const inCartCount = counts.get(id)?.inCartCount ?? 0;
+    const availableCount = free.get(id) ?? 0;
+    const inCartCount = held.get(id) ?? 0;
 
     result.set(id, {
       availableCount,
