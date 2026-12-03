@@ -1,15 +1,13 @@
 {
-  "name": "freelance-hub",
-  "version": "0.0.1",
-  "description": "",
-  "author": "",
+  "name": "khan-backend",
+  "version": "1.0.0",
+  "description": "Khan Platform Backend API (عُدة) - منصة حجز وتأجير المعدات والأدوات",
+  "author": "Khan Team Sanad",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "build": "nest build",
-    "deploy": "nest deploy",
-    "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "start": "nest start",
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
@@ -19,7 +17,11 @@
     "test:watch": "vitest",
     "test:cov": "vitest run --coverage",
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
-    "test:e2e": "vitest run --config ./vitest.config.e2e.ts"
+    "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
+    "prisma:generate": "prisma generate",
+    "prisma:migrate": "prisma migrate deploy",
+    "prisma:studio": "prisma studio",
+    "seed": "nest start --exec 'node -r dotenv/config' -e \"import('./src/seed/seed.service').then(m => new m.SeedService().seed())\""
   },
   "dependencies": {
     "@keyv/redis": "^6.1.0",
@@ -49,7 +51,6 @@
   },
   "devDependencies": {
     "@nestjs/cli": "^12.0.0",
-    "@nestjs/mau": "^0.2.6",
     "@nestjs/schematics": "^12.0.0",
     "@nestjs/testing": "^12.0.1",
     "@types/bcrypt": "^6.0.0",
