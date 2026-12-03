@@ -1,9 +1,15 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { EarningStatus } from '../common/enums/earning_status.js';
+import { DefaultArgs, Decimal } from '@prisma/client/runtime/client';
+import { PrismaClient } from '../generated/prisma/internal/class.js';
+import { GlobalOmitConfig } from '../generated/prisma/internal/prismaNamespace.js';
 
 @Injectable()
 export class OwnerEarningService {
+  createForItems(tx: Omit<PrismaClient<never, GlobalOmitConfig | undefined, DefaultArgs>, "$connect" | "$disconnect" | "$on" | "$use" | "$extends">, finalItems: { id: number; priceAtBooking: number; toolUnit: { ownerId: number | null; ownerCommissionRate: Decimal | null; } | null; }[]) {
+    throw new Error('Method not implemented.');
+  }
   constructor(private readonly prisma: PrismaService) {}
 
   // GET ALL - GET /owner-earning

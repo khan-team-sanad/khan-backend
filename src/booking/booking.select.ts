@@ -1,7 +1,7 @@
 import { Prisma } from '../generated/prisma/client.js';
 import { primaryImageSelect } from '../common/selects/shared.select.js';
 
-const deliverySelect = {
+export const deliverySelect = {
   addressText: true,
   latitude: true,
   longitude: true,
@@ -9,7 +9,7 @@ const deliverySelect = {
   collectionAmount: true,
 } satisfies Prisma.BookingDeliverySelect;
 
-const toolBriefSelect = {
+export const toolBriefSelect = {
   id: true,
   name: true,
   images: primaryImageSelect,
@@ -78,6 +78,53 @@ export const bookingDetailSelect = {
       damageLevel: true,
       actualReturnTime: true,
       tool: { select: toolBriefSelect },
+    },
+    orderBy: { id: 'asc' },
+  },
+} satisfies Prisma.BookingSelect;
+
+export const adminBookingListSelect = {
+  ...bookingListSelect,
+  customerId: true,
+  customer: { select: { id: true, firstName: true, lastName: true, phone: true } },
+} satisfies Prisma.BookingSelect;
+
+export const adminBookingDetailSelect = {
+  ...bookingDetailSelect,
+  customer: { select: { id: true, firstName: true, lastName: true, phone: true } },
+  delivery: { select: { ...deliverySelect, driverName: true, driverPhone: true } },
+  technicianAssignment: { select: { status: true, technicianFee: true } },
+  payments: {
+    select: { id: true, type: true, amount: true, createdAt: true },
+    orderBy: { id: 'asc' },
+  },
+  bookingItems: {
+    select: {
+      id: true,
+      packageId: true,
+      priceAtBooking: true,
+      depositAmountAtBooking: true,
+      protectionFeeAtBooking: true,
+      damageLevel: true,
+      actualReturnTime: true,
+      tool: { select: toolBriefSelect },
+      toolUnit: {
+        select: {
+          id: true,
+          code: true,
+          owner: { select: { id: true, firstName: true, lastName: true, phone: true } },
+        },
+      },
+      inspection: {
+        select: {
+          handoverImageUrl: true,
+          handoverNotes: true,
+          handoverAt: true,
+          returnImageUrl: true,
+          returnNotes: true,
+          returnAt: true,
+        },
+      },
     },
     orderBy: { id: 'asc' },
   },

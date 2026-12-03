@@ -285,6 +285,7 @@ model BookingItem {
   priceAtBooking         Int
   depositAmountAtBooking Int
   protectionFeeAtBooking Int          @default(0)
+  lateFee                Int          @default(0)
   damageLevel            DamageLevel?
   actualReturnTime       DateTime?
 

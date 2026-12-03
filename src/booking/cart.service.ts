@@ -16,16 +16,23 @@ import {
 import { AddToCartDto } from './dto/request/customer/add-to-cart.dto.js';
 import { SetDeliveryDto } from './dto/request/customer/set-delivery.dto.js';
 import { ConfirmBookingDto } from './dto/request/customer/confirm-booking.dto.js';
+import {
+  CartHold,
+  MissingTool,
+  PackageNotice,
+  UnavailableTool,
+} from './dto/response/customer/cart.response.js';
 import { BookingConfigService, SettingKey } from './booking-config.service.js';
 import { bookingDetailSelect, cartSelect } from './booking.select.js';
 import { serializableTransaction } from '../common/utils/serializable-transaction.js';
 import {
   haversineKm,
   percentOf,
+  rentalPrice,
+  roundToNearestTen,
   splitEvenly,
   sumBy,
   tripFee,
-  unitPrice,
 } from './booking.pricing.js';
 
 type Tx = Prisma.TransactionClient;
@@ -37,24 +44,6 @@ interface PricedTool {
   hourlyPrice: number;
   dailyPrice: number;
   depositAmount: number;
-}
-
-interface MissingTool {
-  toolId: number;
-  name: string;
-  requested: number;
-  added: number;
-}
-
-interface UnavailableTool {
-  toolId: number;
-  name: string;
-  unavailableCount: number;
-}
-
-export interface PackageNotice {
-  message: string;
-  missingTools: MissingTool[];
 }
 
 const confirmCartSelect = {
@@ -170,6 +159,8 @@ export class CartService {
   // ==================== Confirm ====================
 
   async confirmBooking(customerId: number, dto: ConfirmBookingDto) {
+    this.config.assertBusinessHours();
+
     const protectionPercent = dto.withProtection
       ? await this.config.setting(SettingKey.PROTECTION_FEE_PERCENT)
       : 0;
@@ -193,6 +184,7 @@ export class CartService {
         where: { id: cart.id },
         data: {
           status: BookingStatus.CONFIRMED,
+          code: `KH-${String(cart.id).padStart(6, '0')}`,
           rentalType: dto.rentalType,
           duration: dto.duration,
           rentalTotal,
@@ -296,11 +288,11 @@ export class CartService {
     let rentalTotal = 0;
 
     for (const item of cart.bookingItems.filter((i) => !i.packageId)) {
-      const price =
-        unitPrice(dto.rentalType, {
-          hourlyPrice: item.hourlyPriceAtBooking,
-          dailyPrice: item.dailyPriceAtBooking,
-        }) * dto.duration;
+      const price = rentalPrice(
+        dto.rentalType,
+        { hourlyPrice: item.hourlyPriceAtBooking, dailyPrice: item.dailyPriceAtBooking },
+        dto.duration,
+      );
 
       rentalTotal += price;
       await tx.bookingItem.update({
@@ -313,7 +305,7 @@ export class CartService {
     }
 
     for (const bookingPackage of cart.bookingPackages) {
-      const price = unitPrice(dto.rentalType, bookingPackage.package) * dto.duration;
+      const price = rentalPrice(dto.rentalType, bookingPackage.package, dto.duration);
       const lines = cart.bookingItems.filter((i) => i.packageId === bookingPackage.package.id);
       const protectionShares = splitEvenly(percentOf(price, protectionPercent), lines.length);
 
@@ -611,18 +603,22 @@ export class CartService {
       ...cart,
       hold: this.holdInfo(cart.expiresAt),
       summary: {
-        perHour:
+        perHour: roundToNearestTen(
           sumBy(singleItems, (i) => i.hourlyPriceAtBooking) + sumBy(packages, (p) => p.hourlyPrice),
-        perDay:
+        ),
+        perDay: roundToNearestTen(
           sumBy(singleItems, (i) => i.dailyPriceAtBooking) + sumBy(packages, (p) => p.dailyPrice),
-        depositTotal: sumBy(cart.bookingItems, (i) => i.depositAmountAtBooking),
-        deliveryTotal: (cart.delivery?.deliveryAmount ?? 0) + (cart.delivery?.collectionAmount ?? 0),
+        ),
+        depositTotal: roundToNearestTen(sumBy(cart.bookingItems, (i) => i.depositAmountAtBooking)),
+        deliveryTotal: roundToNearestTen(
+          (cart.delivery?.deliveryAmount ?? 0) + (cart.delivery?.collectionAmount ?? 0),
+        ),
         protectionPercent: await this.config.setting(SettingKey.PROTECTION_FEE_PERCENT),
       },
     };
   }
 
-  private holdInfo(expiresAt: Date | null) {
+  private holdInfo(expiresAt: Date | null): CartHold {
     const minutes = this.config.cartHoldMinutes;
     const isActive = !this.isExpired(expiresAt);
 
