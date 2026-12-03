@@ -1,0 +1,26 @@
+{
+  "name": "khan-backend",
+  "version": "1.0.0",
+  "description": "Khan Platform Backend API (عُدة)",
+  "private": true,
+  "scripts": {
+    "install": "cd project && npm install",
+    "start:dev": "cd project && npm run start:dev",
+    "start:prod": "cd project && npm run start:prod",
+    "build": "cd project && npm run build",
+    "test": "cd project && npm run test",
+    "test:e2e": "cd project && npm run test:e2e",
+    "test:cov": "cd project && npm run test:cov",
+    "lint": "cd project && npm run lint",
+    "prisma:generate": "cd project && npx prisma generate",
+    "prisma:migrate": "cd project && npx prisma migrate deploy",
+    "prisma:studio": "cd project && npx prisma studio",
+    "seed": "cd project && npm run seed",
+    "docker:up": "docker-compose up -d --build",
+    "docker:down": "docker-compose down",
+    "docker:logs": "docker-compose logs -f"
+  },
+  "keywords": ["khan", "platform", "nestjs", "prisma", "postgresql"],
+  "author": "Khan Team Sanad",
+  "license": "MIT"
+}
