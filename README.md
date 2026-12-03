@@ -1,6 +1,12 @@
 # Khan Platform - Backend (عُدة)
 
+![Project](https://img.shields.io/badge/Project-Khan%20Platform%20(%E8%AF%94)-blue)
+![Status](https://img.shields.io/badge/Status-Ready%20for%20Review-green)
+![License](https://img.shields.io/badge/License-MIT-yellow)
+
 منصة حجز وتأجير المعدات والأدوات - نظام خلفي مبني بـ NestJS + PostgreSQL + Prisma.
+
+**ملاحظة**: هذا مشروع **Khan Platform (عُدة)** - **ليس** FreelanceHub.
 
 ---
 
