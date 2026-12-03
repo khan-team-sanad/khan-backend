@@ -1,4 +1,5 @@
-import { Body, Get, Param, ParseIntPipe, Patch, Post } from '@nestjs/common';
+import { Body, Get, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common';
+import { FilterUsersDto } from './dto/filter-users.dto.js';
 import { AdminController } from '../common/admin-controller.decorator.js';
 import { AdminUsersService } from './admin-users.service.js';
 import { CreateUserByAdminDto } from './dto/create-user-by-admin.dto.js';
@@ -13,8 +14,8 @@ export class AdminUsersController {
   }
 
   @Get()
-  findAll() {
-    return this.usersService.findAll();
+  findAll(@Query() query: FilterUsersDto) {
+    return this.usersService.findAll(query);
   }
 
   @Get(':id')

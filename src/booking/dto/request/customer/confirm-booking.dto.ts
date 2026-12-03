@@ -14,8 +14,4 @@ export class ConfirmBookingDto {
   @IsOptional()
   @IsBoolean({ message: 'حقل الحماية يجب أن يكون قيمة منطقية' })
   withProtection?: boolean = false;
-
-  @IsOptional()
-  @IsBoolean({ message: 'حقل طلب الفني يجب أن يكون قيمة منطقية' })
-  needsTechnician?: boolean = false;
 }

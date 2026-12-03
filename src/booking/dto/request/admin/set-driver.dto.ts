@@ -1,11 +1,12 @@
-import { IsString, Matches, MinLength } from 'class-validator';
+import { IsNotEmpty, IsString, Matches, MaxLength } from 'class-validator';
 
 export class SetDriverDto {
-  @IsString({ message: 'اسم السائق يجب أن يكون نصاً' })
-  @MinLength(2, { message: 'اسم السائق قصير جداً' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
   driverName: string;
 
-  @IsString({ message: 'رقم هاتف السائق يجب أن يكون نصاً' })
-  @Matches(/^[0-9+\-\s]{7,20}$/, { message: 'رقم هاتف السائق غير صالح' })
+  @IsString()
+  @Matches(/^\+?[0-9]{7,15}$/, { message: 'رقم هاتف السائق غير صالح' })
   driverPhone: string;
 }

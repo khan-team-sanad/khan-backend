@@ -1,3 +1,4 @@
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMinSize,
   IsArray,
@@ -6,37 +7,36 @@ import {
   IsInt,
   IsOptional,
   IsString,
-  Min,
+  MaxLength,
   ValidateNested,
 } from 'class-validator';
-import { Transform, Type } from 'class-transformer';
 import { DamageLevel } from '../../../../generated/prisma/client.js';
+import { parseItems } from './handover-booking.dto.js';
 
 export class ReturnItemDto {
   @Type(() => Number)
   @IsInt()
-  @Min(1)
   bookingItemId: number;
 
-  @IsEnum(DamageLevel, { message: 'مستوى الضرر غير صالح' })
+  @IsEnum(DamageLevel)
   damageLevel: DamageLevel;
 
   @IsOptional()
   @IsString()
+  @MaxLength(500)
   notes?: string;
 
+  // Only when the driver collected the tool (C53). The service rejects it otherwise
   @IsOptional()
-  @IsDateString({}, { message: 'وقت الإرجاع الفعلي غير صالح' })
+  @IsDateString()
   actualReturnTime?: string;
 }
 
 export class ReturnBookingDto {
-  @Transform(({ value }) =>
-    typeof value === 'string' ? JSON.parse(value) : value,
-  )
-  @IsArray({ message: 'قائمة العناصر مطلوبة' })
+  // Photo i belongs to items[i] (C69)
+  @Transform(({ value }) => parseItems(value, ReturnItemDto))
+  @IsArray()
   @ArrayMinSize(1)
   @ValidateNested({ each: true })
-  @Type(() => ReturnItemDto)
   items: ReturnItemDto[];
 }

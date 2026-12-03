@@ -1,51 +1,32 @@
-import { Controller, Get, Post, Body, Patch, Param, Query } from '@nestjs/common';
+// owner-earning.controller.ts  (the owner's own page)
+import { Controller, Get, Query } from '@nestjs/common';
 import { OwnerEarningService } from './owner-earning.service.js';
-import { EarningStatus } from '../common/enums/earning_status.js';
+import { FilterMyEarningsDto } from './dto/filter-my-earnings.dto.js';
+import { Roles } from '../common/decoraters/roles.decorater.js';
+import { EnumRoles } from '../common/enums/enum_Roles.js';
+import { CurrentUser } from '../common/decoraters/user.decorater.js';
 
-@Controller('owner-earning')
+@Roles(EnumRoles.OWNER)
+@Controller('owner-earnings')
 export class OwnerEarningController {
-  constructor(private readonly ownerEarningService: OwnerEarningService) {}
+  constructor(private readonly service: OwnerEarningService) {}
 
-  @Get()
-  findAll(
-    @Query('ownerId') ownerId?: string,
-    @Query('status') status?: EarningStatus,
-    @Query('bookingId') bookingId?: string
+  @Get('my')
+  getMyEarnings(@CurrentUser('id') ownerId: number, @Query() query: FilterMyEarningsDto) {
+    return this.service.getMyEarnings(ownerId, query);
+  }
+
+  @Get('my/summary')
+  getMySummary(@CurrentUser('id') ownerId: number) {
+    return this.service.getMySummary(ownerId);
+  }
+
+  @Get('my/payouts')
+  getMyPayouts(
+    @CurrentUser('id') ownerId: number,
+    @Query('page') page?: number,
+    @Query('limit') limit?: number,
   ) {
-    return this.ownerEarningService.findAll({
-      ownerId: ownerId ? +ownerId : undefined,
-      status,
-      bookingId: bookingId ? +bookingId : undefined,
-    });
-  }
-
-  @Get('owner/:ownerId')
-  findByOwner(@Param('ownerId') ownerId: string) {
-    return this.ownerEarningService.findByOwner(+ownerId);
-  }
-
-  @Get('owner/:ownerId/summary')
-  getOwnerSummary(@Param('ownerId') ownerId: string) {
-    return this.ownerEarningService.getOwnerSummary(+ownerId);
-  }
-
-  @Get('booking-item/:bookingItemId')
-  findByBookingItem(@Param('bookingItemId') bookingItemId: string) {
-    return this.ownerEarningService.findByBookingItem(+bookingItemId);
-  }
-
-  @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.ownerEarningService.findOne(+id);
-  }
-
-  @Patch(':id/status')
-  updateStatus(@Param('id') id: string, @Body() body: { status: EarningStatus }) {
-    return this.ownerEarningService.updateStatus(+id, body.status);
-  }
-
-  @Post(':id/pay')
-  markAsPaid(@Param('id') id: string) {
-    return this.ownerEarningService.markAsPaid(+id);
+    return this.service.getMyPayouts(ownerId, page && +page, limit && +limit);
   }
 }

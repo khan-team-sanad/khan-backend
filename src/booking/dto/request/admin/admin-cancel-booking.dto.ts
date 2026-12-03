@@ -1,7 +1,10 @@
-import { IsEnum } from 'class-validator';
+import { IsIn } from 'class-validator';
 import { CancelReason } from '../../../../generated/prisma/client.js';
 
+// NO_SHOW has its own endpoint, and CUSTOMER_REQUEST is for the customer only
+const ADMIN_CANCEL_REASONS = [CancelReason.DELIVERY_NOT_POSSIBLE] as const;
+
 export class AdminCancelBookingDto {
-  @IsEnum(CancelReason, { message: 'سبب الإلغاء غير صالح' })
+  @IsIn(ADMIN_CANCEL_REASONS)
   cancelReason: CancelReason;
 }

@@ -2,7 +2,6 @@ import { Controller, Get, Post, Body, Patch, Param, Delete } from '@nestjs/commo
 import { TechnicianAssignmentService } from './technician-assignment.service.js';
 import { CreateTechnicianAssignmentDto } from './dto/create-technician-assignment.dto.js';
 import { UpdateTechnicianAssignmentDto } from './dto/update-technician-assignment.dto.js';
-import { TechnicianAssignmentStatus } from '../common/enums/technician_assignment_status.js';
 
 @Controller('technician-assignment')
 export class TechnicianAssignmentController {
@@ -18,16 +17,6 @@ export class TechnicianAssignmentController {
     return this.technicianAssignmentService.findAll();
   }
 
-  @Get('technician/:technicianId')
-  findByTechnician(@Param('technicianId') technicianId: string) {
-    return this.technicianAssignmentService.findByTechnician(+technicianId);
-  }
-
-  @Get('booking/:bookingId')
-  findByBooking(@Param('bookingId') bookingId: string) {
-    return this.technicianAssignmentService.findByBooking(+bookingId);
-  }
-
   @Get(':id')
   findOne(@Param('id') id: string) {
     return this.technicianAssignmentService.findOne(+id);
@@ -36,16 +25,6 @@ export class TechnicianAssignmentController {
   @Patch(':id')
   update(@Param('id') id: string, @Body() updateTechnicianAssignmentDto: UpdateTechnicianAssignmentDto) {
     return this.technicianAssignmentService.update(+id, updateTechnicianAssignmentDto);
-  }
-
-  @Patch(':id/status')
-  updateStatus(@Param('id') id: string, @Body() body: { status: TechnicianAssignmentStatus }) {
-    return this.technicianAssignmentService.updateStatus(+id, body.status);
-  }
-
-  @Post(':id/assign')
-  assignTechnician(@Param('id') id: string, @Body() body: { technicianId: number }) {
-    return this.technicianAssignmentService.assignTechnician(+id, body.technicianId);
   }
 
   @Delete(':id')

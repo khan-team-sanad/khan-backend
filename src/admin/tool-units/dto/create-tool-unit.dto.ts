@@ -1,6 +1,5 @@
-import { IsString, IsOptional, IsInt, Min, IsEnum, MaxLength, IsNumber } from 'class-validator';
+import { IsString, IsInt, Min, Max, MaxLength, IsNumber, IsBoolean, ValidateIf } from 'class-validator';
 import { Type } from 'class-transformer';
-import { ToolUnitStatus } from '../../../common/enums/toolUnit_status.js';
 
 export class CreateToolUnitDto {
   @IsInt()
@@ -11,14 +10,18 @@ export class CreateToolUnitDto {
   @MaxLength(50)
   code: string;
 
-  @IsOptional()
-  @IsInt()
+  @IsBoolean({ message: 'يجب تحديد ما إذا كانت النسخة مملوكة لمالك (isOwnedByOwner)' })
+  isOwnedByOwner: boolean;
+
+  @ValidateIf((o: CreateToolUnitDto) => o.isOwnedByOwner === true)
+  @IsInt({ message: 'يجب اختيار المالك' })
   @Min(1)
   ownerId?: number;
 
-  @IsOptional()
+  @ValidateIf((o: CreateToolUnitDto) => o.isOwnedByOwner === true)
   @Type(() => Number)
-  @IsNumber({ maxDecimalPlaces: 2 })
+  @IsNumber({ maxDecimalPlaces: 2 }, { message: 'نسبة عمولة المالك مطلوبة' })
   @Min(0)
+  @Max(100)
   ownerCommissionRate?: number;
 }

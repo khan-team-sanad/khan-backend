@@ -58,6 +58,11 @@ export class AdminToolsController {
     return this.toolsService.uploadSafetyVideo(id, videoUrl);
   }
 
+  @Get(':id/safety-video-qr')
+  getSafetyVideoQr(@Param('id', ParseIntPipe) id: number) {
+    return this.toolsService.getSafetyVideoQr(id);
+  }
+
   @Get()
   findAll(@Query() query: AdminFilterToolDto) {
     return this.toolsService.findAll(query);

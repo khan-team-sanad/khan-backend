@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service.js';
 import * as bcrypt from 'bcrypt';
 import { userStatus } from '../common/enums/user_status.js';
+import { SettingKey } from '../booking/booking-config.service.js';
 
 @Injectable()
 export class SeedService implements OnModuleInit {
@@ -26,10 +27,12 @@ export class SeedService implements OnModuleInit {
     });
 
     const defaultSettings = [
-      { key: 'PROTECTION_FEE_PERCENT', value: 10 },
-      { key: 'TECHNICIAN_COMMISSION_RATE', value: 80 },
-      { key: 'PRICE_PER_KM', value: 1000 },
-      { key: 'MINIMUM_DELIVERY_FEE', value: 5000 },
+      { key: SettingKey.PROTECTION_FEE_PERCENT, value: 10 },
+      { key: SettingKey.TECHNICIAN_COMMISSION_PERCENT, value: 80 },
+      { key: SettingKey.PRICE_PER_KM, value: 1000 },
+      { key: SettingKey.MINIMUM_DELIVERY_FEE, value: 5000 },
+      { key: SettingKey.GRACE_PERIOD_MINUTES, value: 15 },
+      { key: SettingKey.MINOR_DAMAGE_PERCENT, value: 25 },
     ];
 
     for (const setting of defaultSettings) {

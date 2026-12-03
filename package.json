@@ -22,6 +22,7 @@
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts"
   },
   "dependencies": {
+    "@keyv/redis": "^6.1.0",
     "@nestjs-modules/mailer": "^4.0.0",
     "@nestjs/cache-manager": "^12.0.2",
     "@nestjs/common": "^12.0.1",

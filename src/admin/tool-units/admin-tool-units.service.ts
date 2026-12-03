@@ -10,6 +10,7 @@ import { UpdateToolUnitDto } from './dto/update-tool-unit.dto.js';
 import { ToolUnitStatus } from '../../common/enums/toolUnit_status.js';
 import { EnumRoles } from '../../common/enums/enum_Roles.js';
 import { toolUnitWithToolSelect } from './admin-tool-units.select.js';
+import { unitOwnership } from './unit-ownership.js';
 
 export interface UnitValidationInput {
   code: string;
@@ -83,18 +84,18 @@ export class AdminToolUnitsService {
       throw new NotFoundException(`الأداة رقم #${d.toolId} غير موجودة`);
     }
 
-    await this.validateUnitsData([d]);
+    const unit = { toolId: d.toolId, code: d.code, ...unitOwnership(d) };
 
-    const { toolId, ...unitData } = d;
+    await this.validateUnitsData([unit]);
 
     return this.prisma.$transaction(async (tx) => {
       await tx.tool.update({
-        where: { id: toolId },
+        where: { id: unit.toolId },
         data: { availableUnits: { increment: 1 } },
       });
 
       return tx.toolUnit.create({
-        data: d,
+        data: unit,
         select: toolUnitWithToolSelect,
       });
     });

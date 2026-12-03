@@ -1,4 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { toDataURL } from 'qrcode';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { CreateToolDto } from './dto/create-tool.dto.js';
 import { UpdateToolDto } from './dto/update-tool.dto.js';
@@ -8,10 +10,14 @@ import * as path from 'path';
 import { EnumRoles } from '../../common/enums/enum_Roles.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { toolAdminDetailSelect, toolAdminListSelect } from './admin-tools.select.js';
+import { unitOwnership } from '../tool-units/unit-ownership.js';
 
 @Injectable()
 export class AdminToolsService {
-  constructor(private readonly prisma: PrismaService) { }
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService,
+  ) { }
 
   // Internal existence check: only the fields the service itself needs.
   private async findToolOrFail(id: number) {
@@ -72,8 +78,8 @@ export class AdminToolsService {
     const ownerIds = [
       ...new Set(
         d.units
-          .map((u) => u.ownerId)
-          .filter((id): id is number => id !== undefined),
+          .map((u) => unitOwnership(u).ownerId)
+          .filter((id): id is number => id !== null),
       ),
     ];
 
@@ -103,7 +109,7 @@ export class AdminToolsService {
             create: { imageUrl, isPrimary: true },
           },
           units: {
-            create: units,
+            create: units.map((u) => ({ code: u.code, status: u.status, ...unitOwnership(u) })),
           },
         },
         select: toolAdminDetailSelect,
@@ -138,6 +144,31 @@ export class AdminToolsService {
       this.deletePhysicalFile(videoUrl);
       throw error;
     }
+  }
+
+  // GET /admin/tools/:id/safety-video-qr
+  async getSafetyVideoQr(id: number) {
+    const tool = await this.findToolOrFail(id);
+
+    if (!tool.safetyVideoUrl) {
+      throw new BadRequestException('لا يوجد فيديو سلامة مرفوع لهذه الأداة');
+    }
+
+    const safetyVideoUrl = this.toPublicUrl(tool.safetyVideoUrl);
+
+    return {
+      toolId: tool.id,
+      safetyVideoUrl,
+      qrCodeBase64: await toDataURL(safetyVideoUrl),
+    };
+  }
+
+  // Stored paths are relative (uploads/...); a QR code needs a full URL a phone can open.
+  private toPublicUrl(storedPath: string) {
+    if (/^https?:\/\//.test(storedPath)) return storedPath;
+
+    const baseUrl = this.config.getOrThrow<string>('PUBLIC_BASE_URL').replace(/\/+$/, '');
+    return `${baseUrl}/${storedPath.replace(/^\/+/, '')}`;
   }
 
   // GET /admin/tools

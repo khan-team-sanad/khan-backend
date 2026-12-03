@@ -1,273 +1,146 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { CreatePaymentDto } from './dto/create-payment.dto.js';
-import { UpdatePaymentDto } from './dto/update-payment.dto.js';
-import { PaymentType } from '../common/enums/payment_type.js';
+import { PaymentType, Prisma } from '../generated/prisma/client.js';
+import { roundToNearestTen, sumBy } from '../booking/booking.pricing.js';
+import { paymentSelect } from './payment.select.js';
+import { FilterPaymentsDto } from './dto/filter-payments.dto.js';
+import { PaymentsSummaryDto } from './dto/payments-summary.dto.js';
+
+// Money that leaves the drawer. Every other type is cash in (C21, C84).
+const CASH_OUT = new Set<PaymentType>([
+  PaymentType.DEPOSIT_REFUND,
+  PaymentType.TECHNICIAN_PAYOUT,
+  PaymentType.OWNER_PAYOUT,
+]);
+
+export interface PaymentRow {
+  type: PaymentType;
+  amount: number;
+  recipientUserId?: number;
+}
 
 @Injectable()
 export class PaymentService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) { }
 
-  // CREATE - POST /payment
-  async create(d: CreatePaymentDto) {
-    try {
-      // Validate booking exists if provided
-      if (d.bookingId) {
-        const booking = await this.prisma.booking.findUnique({ where: { id: d.bookingId } });
-        if (!booking) {
-          throw new NotFoundException('الحجز غير موجود');
-        }
-      }
+  // The only place that creates Payment rows. Called inside another module's transaction,
+  // so the money and the status change succeed or fail together.
+  async record(
+    tx: Prisma.TransactionClient,
+    bookingId: number | null,
+    adminId: number,
+    rows: PaymentRow[],
+  ) {
+    const data = rows
+      .filter((r) => r.amount > 0)
+      .map((r) => ({
+        bookingId,
+        recipientUserId: r.recipientUserId ?? null,
+        type: r.type,
+        amount: roundToNearestTen(r.amount), // C33: rounded once, on the cash movement
+        createdByAdminId: adminId,
+      }));
 
-      // Validate recipient user exists if provided
-      if (d.recipientUserId) {
-        const user = await this.prisma.user.findUnique({ where: { id: d.recipientUserId } });
-        if (!user) {
-          throw new NotFoundException('المستلم غير موجود');
-        }
-      }
+    if (!data.length) return;
 
-      // Validate createdByAdmin exists
-      const admin = await this.prisma.user.findUnique({ where: { id: d.createdByAdminId } });
-      if (!admin) {
-        throw new NotFoundException('المسجل غير موجود');
-      }
+    await this.assertRefundWithinDeposit(tx, bookingId, data);
+    await tx.payment.createMany({ data });
+  }
 
-      return await this.prisma.payment.create({
-        data: {
-          ...d,
-          createdAt: d.createdAt ? new Date(d.createdAt) : new Date(),
-        },
-        include: {
-          booking: true,
-          recipientUser: true,
-          createdByAdmin: true,
-        },
-      });
-    } catch (e) {
-      if ((e as { code?: string }).code === 'P2002') {
-        throw new BadRequestException('الدفع موجود مسبقاً');
-      }
-      throw e;
+  // A refund can never exceed the deposit really collected (C21).
+  private async assertRefundWithinDeposit(
+    tx: Prisma.TransactionClient,
+    bookingId: number | null,
+    data: { type: PaymentType; amount: number }[],
+  ) {
+    const refund = sumBy(
+      data.filter((d) => d.type === PaymentType.DEPOSIT_REFUND),
+      (d) => d.amount,
+    );
+    if (refund === 0 || bookingId === null) return;
+
+    const sums = await tx.payment.groupBy({
+      by: ['type'],
+      where: { bookingId, type: { in: [PaymentType.DEPOSIT, PaymentType.DEPOSIT_REFUND] } },
+      _sum: { amount: true },
+    });
+    const sumOf = (type: PaymentType) => sums.find((s) => s.type === type)?._sum.amount ?? 0;
+
+    if (refund + sumOf(PaymentType.DEPOSIT_REFUND) > sumOf(PaymentType.DEPOSIT)) {
+      throw new BadRequestException('مبلغ الاسترداد يتجاوز الوديعة المحصّلة');
     }
   }
 
-  // CREATE RENT PAYMENT - POST /payment/rent
-  async createRentPayment(data: {
-    bookingId: number;
-    amount: number;
-    createdByAdminId: number;
-    createdAt?: string;
-  }) {
-    return this.create({
-      bookingId: data.bookingId,
-      type: PaymentType.RENT,
-      amount: data.amount,
-      createdByAdminId: data.createdByAdminId,
-      createdAt: data.createdAt,
-    });
-  }
+  async findAll(q: FilterPaymentsDto) {
+    const page = q.page ?? 1;
+    const limit = q.limit ?? 20;
 
-  // CREATE DEPOSIT PAYMENT - POST /payment/deposit
-  async createDepositPayment(data: {
-    bookingId: number;
-    amount: number;
-    createdByAdminId: number;
-    createdAt?: string;
-  }) {
-    return this.create({
-      bookingId: data.bookingId,
-      type: PaymentType.DEPOSIT,
-      amount: data.amount,
-      createdByAdminId: data.createdByAdminId,
-      createdAt: data.createdAt,
-    });
-  }
+    const where: Prisma.PaymentWhereInput = {
+      type: q.type,
+      bookingId: q.bookingId,
+      recipientUserId: q.recipientUserId,
+      ...this.dateRange(q.from, q.to),
+    };
 
-  // CREATE DEPOSIT REFUND - POST /payment/deposit-refund
-  async createDepositRefund(data: {
-    bookingId: number;
-    recipientUserId: number;
-    amount: number;
-    createdByAdminId: number;
-    createdAt?: string;
-  }) {
-    return this.create({
-      bookingId: data.bookingId,
-      recipientUserId: data.recipientUserId,
-      type: PaymentType.DEPOSIT_REFUND,
-      amount: data.amount,
-      createdByAdminId: data.createdByAdminId,
-      createdAt: data.createdAt,
-    });
-  }
-
-  // CREATE OWNER PAYOUT - POST /payment/owner-payout
-  async createOwnerPayout(data: {
-    recipientUserId: number;
-    amount: number;
-    createdByAdminId: number;
-    bookingId?: number;
-    createdAt?: string;
-  }) {
-    return this.create({
-      bookingId: data.bookingId,
-      recipientUserId: data.recipientUserId,
-      type: PaymentType.OWNER_PAYOUT,
-      amount: data.amount,
-      createdByAdminId: data.createdByAdminId,
-      createdAt: data.createdAt,
-    });
-  }
-
-  // CREATE TECHNICIAN PAYOUT - POST /payment/technician-payout
-  async createTechnicianPayout(data: {
-    recipientUserId: number;
-    amount: number;
-    createdByAdminId: number;
-    bookingId?: number;
-    createdAt?: string;
-  }) {
-    return this.create({
-      bookingId: data.bookingId,
-      recipientUserId: data.recipientUserId,
-      type: PaymentType.TECHNICIAN_PAYOUT,
-      amount: data.amount,
-      createdByAdminId: data.createdByAdminId,
-      createdAt: data.createdAt,
-    });
-  }
-
-  // GET ALL - GET /payment
-  async findAll(filters?: {
-    bookingId?: number;
-    recipientUserId?: number;
-    type?: PaymentType;
-    createdByAdminId?: number;
-    startDate?: string;
-    endDate?: string;
-  }) {
-    const where: any = {};
-
-    if (filters?.bookingId) where.bookingId = filters.bookingId;
-    if (filters?.recipientUserId) where.recipientUserId = filters.recipientUserId;
-    if (filters?.type) where.type = filters.type;
-    if (filters?.createdByAdminId) where.createdByAdminId = filters.createdByAdminId;
-    if (filters?.startDate || filters?.endDate) {
-      where.createdAt = {};
-      if (filters.startDate) where.createdAt.gte = new Date(filters.startDate);
-      if (filters.endDate) where.createdAt.lte = new Date(filters.endDate);
-    }
-
-    return this.prisma.payment.findMany({
-      where,
-      include: {
-        booking: { include: { customer: true } },
-        recipientUser: true,
-        createdByAdmin: true,
-      },
-      orderBy: { createdAt: 'desc' },
-    });
-  }
-
-  // GET BY ID - GET /payment/:id
-  async findOne(id: number) {
-    const payment = await this.prisma.payment.findUnique({
-      where: { id },
-      include: {
-        booking: { include: { customer: true } },
-        recipientUser: true,
-        createdByAdmin: true,
-      },
-    });
-
-    if (!payment) {
-      throw new NotFoundException(`Payment with ID #${id} not found`);
-    }
-
-    return payment;
-  }
-
-  // GET BY BOOKING - GET /payment/booking/:bookingId
-  async findByBooking(bookingId: number) {
-    return this.prisma.payment.findMany({
-      where: { bookingId },
-      include: { recipientUser: true, createdByAdmin: true },
-      orderBy: { createdAt: 'desc' },
-    });
-  }
-
-  // GET BY RECIPIENT - GET /payment/recipient/:recipientUserId
-  async findByRecipient(recipientUserId: number) {
-    return this.prisma.payment.findMany({
-      where: { recipientUserId },
-      include: { booking: true, createdByAdmin: true },
-      orderBy: { createdAt: 'desc' },
-    });
-  }
-
-  // GET PAYMENT SUMMARY - GET /payment/summary
-  async getSummary(filters?: { startDate?: string; endDate?: string; createdByAdminId?: number }) {
-    const where: any = {};
-
-    if (filters?.createdByAdminId) where.createdByAdminId = filters.createdByAdminId;
-    if (filters?.startDate || filters?.endDate) {
-      where.createdAt = {};
-      if (filters.startDate) where.createdAt.gte = new Date(filters.startDate);
-      if (filters.endDate) where.createdAt.lte = new Date(filters.endDate);
-    }
-
-    const [byType, totals] = await Promise.all([
-      this.prisma.payment.groupBy({
-        by: ['type'],
+    const [items, total] = await Promise.all([
+      this.prisma.payment.findMany({
         where,
-        _sum: { amount: true },
-        _count: true,
+        select: paymentSelect,
+        orderBy: { id: 'desc' },
+        skip: (page - 1) * limit,
+        take: limit,
       }),
-      this.prisma.payment.aggregate({
-        where,
-        _sum: { amount: true },
-        _count: true,
-      }),
+      this.prisma.payment.count({ where }),
     ]);
 
-    const typeSummary = byType.reduce((acc, item) => {
-      acc[item.type] = { amount: item._sum.amount || 0, count: item._count };
-      return acc;
-    }, {} as Record<string, { amount: number; count: number }>);
+    return { items, total, totalPages: Math.ceil(total / limit) };
+  }
 
+  // Cash drawer overview: what came in, what went out, and the net.
+  async summary(q: PaymentsSummaryDto) {
+    const groups = await this.prisma.payment.groupBy({
+      by: ['type'],
+      where: this.dateRange(q.from, q.to),
+      _sum: { amount: true },
+      _count: { _all: true },
+    });
+
+    const byType = groups.map((g) => ({
+      type: g.type,
+      count: g._count._all,
+      amount: g._sum.amount ?? 0,
+    }));
+    const cashIn = sumBy(byType.filter((t) => !CASH_OUT.has(t.type)), (t) => t.amount);
+    const cashOut = sumBy(byType.filter((t) => CASH_OUT.has(t.type)), (t) => t.amount);
+
+    return { cashIn, cashOut, net: cashIn - cashOut, byType };
+  }
+
+  // What one user (owner or technician) received. Used by the owner's own page.
+  async findPayouts(recipientUserId: number, type: PaymentType, page = 1, limit = 20) {
+    const where: Prisma.PaymentWhereInput = { recipientUserId, type };
+
+    const [items, total] = await Promise.all([
+      this.prisma.payment.findMany({
+        where,
+        select: { id: true, amount: true, createdAt: true },
+        orderBy: { id: 'desc' },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.prisma.payment.count({ where }),
+    ]);
+
+    return { items, total, totalPages: Math.ceil(total / limit) };
+  }
+
+  private dateRange(from?: string, to?: string): Prisma.PaymentWhereInput {
+    if (!from && !to) return {};
     return {
-      byType: typeSummary,
-      total: { amount: totals._sum.amount || 0, count: totals._count },
+      createdAt: {
+        ...(from && { gte: new Date(from) }),
+        ...(to && { lte: new Date(to) }),
+      },
     };
-  }
-
-  // UPDATE - PATCH /payment/:id
-  async update(id: number, d: UpdatePaymentDto) {
-    await this.findOne(id);
-
-    try {
-      return await this.prisma.payment.update({
-        where: { id },
-        data: { ...d },
-        include: {
-          booking: { include: { customer: true } },
-          recipientUser: true,
-          createdByAdmin: true,
-        },
-      });
-    } catch (e) {
-      if ((e as { code?: string }).code === 'P2002') {
-        throw new BadRequestException('الدفع موجود مسبقاً');
-      }
-      throw e;
-    }
-  }
-
-  // DELETE - DELETE /payment/:id
-  async remove(id: number) {
-    await this.findOne(id);
-
-    return this.prisma.payment.delete({ where: { id } });
   }
 }

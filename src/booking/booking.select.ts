@@ -1,7 +1,7 @@
 import { Prisma } from '../generated/prisma/client.js';
-import { primaryImageSelect, userBriefSelect } from '../common/selects/shared.select.js';
+import { primaryImageSelect } from '../common/selects/shared.select.js';
 
-const deliverySelect = {
+export const deliverySelect = {
   addressText: true,
   latitude: true,
   longitude: true,
@@ -9,7 +9,7 @@ const deliverySelect = {
   collectionAmount: true,
 } satisfies Prisma.BookingDeliverySelect;
 
-const toolBriefSelect = {
+export const toolBriefSelect = {
   id: true,
   name: true,
   images: primaryImageSelect,
@@ -35,7 +35,7 @@ export const cartSelect = {
       hourlyPriceAtBooking: true,
       dailyPriceAtBooking: true,
       depositAmountAtBooking: true,
-      tool: { select: { ...toolBriefSelect, technicianFee: true } },
+      tool: { select: toolBriefSelect },
     },
     orderBy: { id: 'asc' },
   },
@@ -81,53 +81,51 @@ export const bookingDetailSelect = {
     },
     orderBy: { id: 'asc' },
   },
-  technicianAssignment: {
-    select: {
-      status: true,
-      technicianFee: true,
-      technician: { select: userBriefSelect },
-    },
-  },
 } satisfies Prisma.BookingSelect;
 
-const requestToolsSelect = {
-  bookingItems: { select: { tool: { select: { id: true, name: true } } } },
+export const adminBookingListSelect = {
+  ...bookingListSelect,
+  customerId: true,
+  customer: { select: { id: true, firstName: true, lastName: true, phone: true } },
 } satisfies Prisma.BookingSelect;
 
-// What a technician sees before accepting: no customer contact details.
-export const openTechnicianRequestSelect = {
-  id: true,
-  bookingId: true,
-  technicianFee: true,
-  createdAt: true,
-  booking: {
-    select: {
-      rentalType: true,
-      duration: true,
-      deliveryMethod: true,
-      ...requestToolsSelect,
-    },
+export const adminBookingDetailSelect = {
+  ...bookingDetailSelect,
+  customer: { select: { id: true, firstName: true, lastName: true, phone: true } },
+  delivery: { select: { ...deliverySelect, driverName: true, driverPhone: true } },
+  technicianAssignment: { select: { status: true, technicianFee: true } },
+  payments: {
+    select: { id: true, type: true, amount: true, createdAt: true },
+    orderBy: { id: 'asc' },
   },
-} satisfies Prisma.TechnicianAssignmentSelect;
-
-export const myTechnicianAssignmentSelect = {
-  id: true,
-  bookingId: true,
-  status: true,
-  technicianFee: true,
-  acceptedAt: true,
-  completedAt: true,
-  booking: {
+  bookingItems: {
     select: {
-      status: true,
-      rentalType: true,
-      duration: true,
-      startTime: true,
-      endTime: true,
-      deliveryMethod: true,
-      delivery: { select: { addressText: true, latitude: true, longitude: true } },
-      customer: { select: userBriefSelect },
-      ...requestToolsSelect,
+      id: true,
+      packageId: true,
+      priceAtBooking: true,
+      depositAmountAtBooking: true,
+      protectionFeeAtBooking: true,
+      damageLevel: true,
+      actualReturnTime: true,
+      tool: { select: toolBriefSelect },
+      toolUnit: {
+        select: {
+          id: true,
+          code: true,
+          owner: { select: { id: true, firstName: true, lastName: true, phone: true } },
+        },
+      },
+      inspection: {
+        select: {
+          handoverImageUrl: true,
+          handoverNotes: true,
+          handoverAt: true,
+          returnImageUrl: true,
+          returnNotes: true,
+          returnAt: true,
+        },
+      },
     },
+    orderBy: { id: 'asc' },
   },
-} satisfies Prisma.TechnicianAssignmentSelect;
+} satisfies Prisma.BookingSelect;

@@ -91,14 +91,15 @@ enum PaymentType {
 // ==================== MODELS ====================
 
 model User {
-  id                    Int                    @id @default(autoincrement())
-  firstName             String
-  lastName              String
-  phone                 String                 @unique
-  password              String
-  role                  Role                   @default(CUSTOMER)
-  status                UserStatus             @default(ACTIVE)
-  createdAt             DateTime               @default(now())
+  id        Int        @id @default(autoincrement())
+  firstName String
+  lastName  String
+  phone     String     @unique
+  password  String
+  role      Role       @default(CUSTOMER)
+  status    UserStatus @default(ACTIVE)
+  createdAt DateTime   @default(now())
+
   // Relations
   sessions              Session[]
   ownedUnits            ToolUnit[]             @relation("OwnerToolUnits")
@@ -111,6 +112,8 @@ model User {
   receivedPayments      Payment[]              @relation("PaymentRecipient")
   createdPayments       Payment[]              @relation("PaymentCreator")
   updatedSettings       Setting[]              @relation("SettingUpdater")
+
+  @@index([role, status])
 }
 
 model Session {
@@ -126,7 +129,8 @@ model Session {
   // Relations
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@index([userId])
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
 }
 
 model Category {
@@ -135,8 +139,9 @@ model Category {
   description String?
   updatedAt   DateTime @updatedAt
   createdAt   DateTime @default(now())
+
   // Relations
-  tools       Tool[]
+  tools Tool[]
 }
 
 model Tool {
@@ -160,6 +165,9 @@ model Tool {
   images       ToolImage[]
   packageTools PackageTool[]
   bookingItems BookingItem[]
+
+  @@index([categoryId, isActive])
+  @@index([isActive])
 }
 
 model ToolUnit {
@@ -175,6 +183,9 @@ model ToolUnit {
   tool         Tool          @relation(fields: [toolId], references: [id], onDelete: Cascade)
   owner        User?         @relation("OwnerToolUnits", fields: [ownerId], references: [id], onDelete: SetNull)
   bookingItems BookingItem[]
+
+  @@index([toolId, status])
+  @@index([ownerId])
 }
 
 model ToolImage {
@@ -185,6 +196,8 @@ model ToolImage {
 
   // Relations
   tool Tool @relation(fields: [toolId], references: [id], onDelete: Cascade)
+
+  @@index([toolId, isPrimary])
 }
 
 model Package {
@@ -202,6 +215,8 @@ model Package {
   packageTools    PackageTool[]
   bookingPackages BookingPackage[]
   bookingItems    BookingItem[]
+
+  @@index([isActive])
 }
 
 model PackageTool {
@@ -217,23 +232,24 @@ model PackageTool {
 }
 
 model Booking {
-  id                   Int                   @id @default(autoincrement())
-  code                 String?               @unique
-  customerId           Int
-  status               BookingStatus         @default(INCART)
-  rentalType           RentalType
-  duration             Int                   @default(1)
-  startTime            DateTime?
-  endTime              DateTime?
-  deliveryMethod       DeliveryMethod
-  returnMethod         ReturnMethod
-  rentalTotal          Int
-  cancelReason         CancelReason?
-  cancelledByUserId    Int?
-  cancelledAt          DateTime?
-  expiresAt            DateTime?
-  confirmedAt          DateTime?
-  createdAt            DateTime              @default(now())
+  id                Int            @id @default(autoincrement())
+  code              String?        @unique
+  customerId        Int
+  status            BookingStatus  @default(INCART)
+  rentalType        RentalType
+  duration          Int            @default(1)
+  startTime         DateTime?
+  endTime           DateTime?
+  deliveryMethod    DeliveryMethod
+  returnMethod      ReturnMethod
+  rentalTotal       Int
+  cancelReason      CancelReason?
+  cancelledByUserId Int?
+  cancelledAt       DateTime?
+  expiresAt         DateTime?
+  confirmedAt       DateTime?
+  createdAt         DateTime       @default(now())
+
   // Relations
   customer             User                  @relation("CustomerBookings", fields: [customerId], references: [id], onDelete: Restrict)
   cancelledByUser      User?                 @relation("CancelledBookings", fields: [cancelledByUserId], references: [id], onDelete: SetNull)
@@ -242,6 +258,11 @@ model Booking {
   bookingItems         BookingItem[]
   technicianAssignment TechnicianAssignment?
   payments             Payment[]
+
+  @@index([customerId, status])
+  @@index([status, createdAt])
+  @@index([status, expiresAt])
+  @@index([status, endTime])
 }
 
 model BookingDelivery {
@@ -283,6 +304,7 @@ model BookingItem {
   priceAtBooking         Int
   depositAmountAtBooking Int
   protectionFeeAtBooking Int          @default(0)
+  lateFee                Int          @default(0)
   damageLevel            DamageLevel?
   actualReturnTime       DateTime?
 
@@ -293,6 +315,10 @@ model BookingItem {
   package      Package?      @relation(fields: [packageId], references: [id], onDelete: SetNull)
   inspection   Inspection?
   ownerEarning OwnerEarning?
+
+  @@index([bookingId])
+  @@index([toolId])
+  @@index([toolUnitId])
 }
 
 model Inspection {
@@ -322,11 +348,15 @@ model TechnicianAssignment {
   status                  TechnicianAssignmentStatus @default(OPEN)
   acceptedAt              DateTime?
   completedAt             DateTime?
+  paidAt                  DateTime?
   createdAt               DateTime                   @default(now())
 
   // Relations
   booking    Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
   technician User?   @relation("TechnicianUser", fields: [technicianId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([technicianId, status])
 }
 
 model OwnerEarning {
@@ -342,6 +372,9 @@ model OwnerEarning {
   // Relations
   owner       User        @relation("OwnerEarnings", fields: [ownerId], references: [id], onDelete: Restrict)
   bookingItem BookingItem @relation(fields: [bookingItemId], references: [id], onDelete: Cascade)
+
+  @@index([ownerId, status])
+  @@index([status, createdAt])
 }
 
 model Payment {
@@ -357,6 +390,11 @@ model Payment {
   booking        Booking? @relation(fields: [bookingId], references: [id], onDelete: Restrict)
   recipientUser  User?    @relation("PaymentRecipient", fields: [recipientUserId], references: [id], onDelete: Restrict)
   createdByAdmin User     @relation("PaymentCreator", fields: [createdByAdminId], references: [id], onDelete: Restrict)
+
+  @@index([bookingId, type])
+  @@index([recipientUserId, type])
+  @@index([type, createdAt])
+  @@index([createdAt])
 }
 
 model Setting {

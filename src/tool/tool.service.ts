@@ -3,6 +3,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { FilterToolDto } from './dto/filter-tool.dto.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { toolDetailSelect, toolListSelect } from './tool.select.js';
+import { getToolsAvailability } from './tool-availability.js';
 
 // Public catalog (read-only). Admin logic lives in src/admin/tools.
 @Injectable()
@@ -39,8 +40,10 @@ export class ToolService {
       this.prisma.tool.count({ where }),
     ]);
 
+    const availability = await getToolsAvailability(this.prisma, items.map((t) => t.id));
+
     return {
-      items,
+      items: items.map((t) => ({ ...t, ...availability.get(t.id)! })),
       total,
       totalPages: Math.ceil(total / q.limit),
     };
@@ -57,6 +60,7 @@ export class ToolService {
       throw new NotFoundException(`الأداة رقم #${id} غير موجودة`);
     }
 
-    return tool;
+    const availability = await getToolsAvailability(this.prisma, [tool.id]);
+    return { ...tool, ...availability.get(tool.id)! };
   }
 }
