@@ -1,1680 +1,37 @@
 {
   "info": {
-    "name": "Khan API (without booking)",
-    "description": "All Khan backend routes except the booking flow.\n\n## How to use\n1. Set `baseUrl` (default `http://localhost:3000`) and `adminPassword` in the collection variables.\n2. Run **1. Auth → Login (admin)** and/or **Login (customer)**. The token is saved automatically.\n3. Create requests save the new id (`categoryId`, `toolId`, …) so the following requests work without copy-paste.\n\n## Response format\nEvery successful response is wrapped:\n```json\n{ \"success\": true, \"data\": ... }\n```\nErrors use the NestJS format:\n```json\n{ \"statusCode\": 400, \"message\": \"...\", \"error\": \"Bad Request\" }\n```\n`message` can be a string or an array of validation messages (Arabic).\n\n## Folders\n1. **Auth** – register, login, tokens, sessions\n2. **My Profile** – logged-in customer / owner / technician\n3. **Catalog** – public browsing (no token)\n4. **Admin Dashboard** – everything under `/admin` (admin token)\n\nImage / video URLs are relative (e.g. `uploads/tools/images/x.jpg`); prefix them with `baseUrl/`.",
+    "_postman_id": "b3996b8a-2bba-44a5-accd-47c0fc14e875",
+    "name": "Khan API — Full",
+    "description": "# Khan Platform API\n\nComplete Postman collection for the Khan rental backend.\n\n## Setup\n1. Set `baseUrl` (default `http://localhost:3000`).\n2. Login with the role you need — the test script saves `accessToken` and `refreshToken`.\n3. Seeded users (password for customer/owner is typically `123456784`; admin uses `ADMIN_PASSWORD` from env):\n   - Admin: `+963988133299`\n   - Customer: `+963922222222`\n   - Owner: `+963933333333`\n\n## Response shape\n```json\n{ \"success\": true, \"data\": { ... } }\n```\nErrors: NestJS default `{ statusCode, message, error }`.\n\n## Auth\n`Authorization: Bearer {{accessToken}}`\n\n## Roles\n- `CUSTOMER` — cart, bookings, profile\n- `ADMIN` — `/admin/*`, payments, booking ops\n- `OWNER` — `/owner-earnings/*`\n- `TECHNICIAN` — `/technician-requests/*`\n\n## Money\nCash `Payment` rows are rounded to the nearest **5**. Booking line prices stay exact.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
-  "auth": {
-    "type": "noauth"
-  },
-  "item": [
-    {
-      "name": "1. Auth",
-      "description": "Registration, login and sessions. Public routes, except the last three which need a logged-in user (`userToken`).\n\nPhone numbers accept `09xxxxxxxx`, `+9639xxxxxxxx` or `009639xxxxxxxx`.\n\n**Registration is two steps:** `Register` sends an OTP by SMS, then `Verify OTP` creates the account (the pending request lives 10 minutes).",
-      "item": [
-        {
-          "name": "Register (step 1: send OTP)",
-          "request": {
-            "method": "POST",
-            "auth": {
-              "type": "noauth"
-            },
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"firstName\": \"سارة\",\n  \"lastName\": \"الأحمد\",\n  \"phone\": \"0911111111\",\n  \"password\": \"12345678\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": {
-              "raw": "{{baseUrl}}/auth/register",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "auth",
-                "register"
-              ]
-            },
-            "description": "Creates a pending customer registration and sends a 6-digit OTP to the phone.\n\n- `password`: min 8 characters.\n\n**Response:** `{ message, phone }`\n\n**Errors:** 409 if the phone already has an account."
-          }
-        },
-        {
-          "name": "Verify OTP (step 2: create account)",
-          "request": {
-            "method": "POST",
-            "auth": {
-              "type": "noauth"
-            },
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"phone\": \"0911111111\",\n  \"otp\": \"123456\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": {
-              "raw": "{{baseUrl}}/auth/verify-otp",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "auth",
-                "verify-otp"
-              ]
-            },
-            "description": "Confirms the OTP and creates the account with role `CUSTOMER`.\n\n**Response:** `{ message, phone, role }`"
-          }
-        },
-        {
-          "name": "Login (customer / owner / technician)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "const res = pm.response.json();",
-                  "if (res.success && res.data) pm.collectionVariables.set('userToken', res.data.accessToken);"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "auth": {
-              "type": "noauth"
-            },
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"phone\": \"{{customerPhone}}\",\n  \"password\": \"{{customerPassword}}\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": {
-              "raw": "{{baseUrl}}/auth/login",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "auth",
-                "login"
-              ]
-            },
-            "description": "Logs in any non-admin account.\n\n**Response:** `{ accessToken, refreshToken }`\n\nSend `accessToken` as `Authorization: Bearer <token>`. This request saves it to `{{userToken}}`.\n\nRate limit: 5 requests / minute."
-          }
-        },
-        {
-          "name": "Login (admin)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "const res = pm.response.json();",
-                  "if (res.success && res.data) pm.collectionVariables.set('adminToken', res.data.accessToken);"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "auth": {
-              "type": "noauth"
-            },
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"phone\": \"{{adminPhone}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": {
-              "raw": "{{baseUrl}}/auth/login",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "auth",
-                "login"
-              ]
-            },
-            "description": "Same endpoint as the user login, used with an admin account. Saves the token to `{{adminToken}}`, which every request in **4. Admin Dashboard** uses.\n\nFill `adminPassword` in the collection variables first."
-          }
-        },
-        {
-          "name": "Refresh token",
-          "request": {
-            "method": "POST",
-            "auth": {
-              "type": "noauth"
-            },
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"token\": \"<refreshToken from login>\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": {
-              "raw": "{{baseUrl}}/auth/refresh",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "auth",
-                "refresh"
-              ]
-            },
-            "description": "Exchanges a refresh token for a new pair. The old refresh token stops working.\n\n**Response:** `{ accessToken, refreshToken }`"
-          }
-        },
-        {
-          "name": "Forgot password (send OTP)",
-          "request": {
-            "method": "POST",
-            "auth": {
-              "type": "noauth"
-            },
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"phone\": \"0911111111\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": {
-              "raw": "{{baseUrl}}/auth/forgot-password",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "auth",
-                "forgot-password"
-              ]
-            },
-            "description": "Sends a reset OTP if the account exists. The response is the same whether or not the phone is registered.\n\nRate limit: 5 requests / minute."
-          }
-        },
-        {
-          "name": "Reset password",
-          "request": {
-            "method": "POST",
-            "auth": {
-              "type": "noauth"
-            },
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"phone\": \"0911111111\",\n  \"otp\": \"123456\",\n  \"newPassword\": \"newpass123\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": {
-              "raw": "{{baseUrl}}/auth/reset-password",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "auth",
-                "reset-password"
-              ]
-            },
-            "description": "Sets a new password using the OTP from *Forgot password*. All existing sessions are logged out.\n\nRate limit: 5 requests / minute."
-          }
-        },
-        {
-          "name": "Logout (this device)",
-          "request": {
-            "method": "POST",
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{userToken}}",
-                  "type": "string"
-                }
-              ]
-            },
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/auth/logout",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "auth",
-                "logout"
-              ]
-            },
-            "description": "Revokes the current session."
-          }
-        },
-        {
-          "name": "Logout other devices",
-          "request": {
-            "method": "POST",
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{userToken}}",
-                  "type": "string"
-                }
-              ]
-            },
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/auth/logout-others",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "auth",
-                "logout-others"
-              ]
-            },
-            "description": "Revokes every session of the user except the current one."
-          }
-        },
-        {
-          "name": "My active sessions",
-          "request": {
-            "method": "GET",
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{userToken}}",
-                  "type": "string"
-                }
-              ]
-            },
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/auth/sessions",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "auth",
-                "sessions"
-              ]
-            },
-            "description": "Lists the user's active sessions (device info, IP, dates)."
-          }
-        }
-      ]
-    },
-    {
-      "name": "2. My Profile",
-      "description": "Routes for the logged-in customer, owner or technician. Uses `{{userToken}}`.",
-      "item": [
-        {
-          "name": "Get my profile",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/users/me",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "users",
-                "me"
-              ]
-            },
-            "description": "Returns the logged-in user (without password)."
-          }
-        },
-        {
-          "name": "Update my name",
-          "request": {
-            "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"firstName\": \"سارة\",\n  \"lastName\": \"الأحمد\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": {
-              "raw": "{{baseUrl}}/users",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "users"
-              ]
-            },
-            "description": "Both fields are optional; send only what changes."
-          }
-        }
-      ],
-      "auth": {
-        "type": "bearer",
-        "bearer": [
-          {
-            "key": "token",
-            "value": "{{userToken}}",
-            "type": "string"
-          }
-        ]
-      }
-    },
-    {
-      "name": "3. Catalog (public)",
-      "description": "What customers and visitors browse. No token needed. Only **active** tools and packages are returned.",
-      "item": [
-        {
-          "name": "Categories",
-          "description": "",
-          "item": [
-            {
-              "name": "List categories",
-              "request": {
-                "method": "GET",
-                "header": [],
-                "url": {
-                  "raw": "{{baseUrl}}/categories",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "categories"
-                  ]
-                },
-                "description": "All categories, sorted by name."
-              }
-            },
-            {
-              "name": "Get category",
-              "request": {
-                "method": "GET",
-                "header": [],
-                "url": {
-                  "raw": "{{baseUrl}}/categories/{{categoryId}}",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "categories",
-                    "{{categoryId}}"
-                  ]
-                }
-              }
-            }
-          ]
-        },
-        {
-          "name": "Tools",
-          "description": "",
-          "item": [
-            {
-              "name": "List tools",
-              "request": {
-                "method": "GET",
-                "header": [],
-                "url": {
-                  "raw": "{{baseUrl}}/tools?page=1&limit=10",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "tools"
-                  ],
-                  "query": [
-                    {
-                      "key": "page",
-                      "value": "1",
-                      "description": "Default 1",
-                      "disabled": false
-                    },
-                    {
-                      "key": "limit",
-                      "value": "10",
-                      "description": "Default 10",
-                      "disabled": false
-                    },
-                    {
-                      "key": "categoryId",
-                      "value": "{{categoryId}}",
-                      "description": "Filter by category",
-                      "disabled": true
-                    },
-                    {
-                      "key": "search",
-                      "value": "مثقاب",
-                      "description": "Search by name",
-                      "disabled": true
-                    }
-                  ]
-                },
-                "description": "Catalog cards.\n\n**Response:** `{ items, total, totalPages }`\n\nEach item: `id, name, hourlyPrice, dailyPrice, depositAmount, technicianFee, category{id,name}, images[{id,imageUrl}]` (primary image only)."
-              }
-            },
-            {
-              "name": "Get tool details",
-              "request": {
-                "method": "GET",
-                "header": [],
-                "url": {
-                  "raw": "{{baseUrl}}/tools/{{toolId}}",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "tools",
-                    "{{toolId}}"
-                  ]
-                },
-                "description": "Tool page.\n\nAdds `description, safetyVideoUrl, images[{id,imageUrl,isPrimary}], packageTools[{quantity, package{id,name}}]`.\n\n404 if the tool is inactive."
-              }
-            }
-          ]
-        },
-        {
-          "name": "Packages",
-          "description": "",
-          "item": [
-            {
-              "name": "List packages",
-              "request": {
-                "method": "GET",
-                "header": [],
-                "url": {
-                  "raw": "{{baseUrl}}/packages",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "packages"
-                  ]
-                },
-                "description": "Active packages.\n\nEach: `id, name, description, imageUrl, hourlyPrice, dailyPrice, packageTools[{quantity, tool{id,name,images}}]`."
-              }
-            },
-            {
-              "name": "Get package details",
-              "request": {
-                "method": "GET",
-                "header": [],
-                "url": {
-                  "raw": "{{baseUrl}}/packages/{{packageId}}",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "packages",
-                    "{{packageId}}"
-                  ]
-                },
-                "description": "404 if the package is inactive."
-              }
-            }
-          ]
-        }
-      ],
-      "auth": {
-        "type": "noauth"
-      }
-    },
-    {
-      "name": "4. Admin Dashboard",
-      "description": "Everything the admin dashboard calls. All routes start with `/admin` and need an **ADMIN** token (`{{adminToken}}`, set by *1. Auth → Login (admin)*).\n\nSuggested setup order for a fresh database: Categories → Tools → Tool Units / Tool Images → Packages.",
-      "item": [
-        {
-          "name": "Users",
-          "description": "Staff accounts and bans. Customers register themselves through **1. Auth**.",
-          "item": [
-            {
-              "name": "Create staff account",
-              "event": [
-                {
-                  "listen": "test",
-                  "script": {
-                    "type": "text/javascript",
-                    "exec": [
-                      "const res = pm.response.json();",
-                      "if (res.success && res.data) pm.collectionVariables.set('userId', res.data.id);"
-                    ]
-                  }
-                }
-              ],
-              "request": {
-                "method": "POST",
-                "header": [
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"firstName\": \"كريم\",\n  \"lastName\": \"المصري\",\n  \"phone\": \"0933333334\",\n  \"password\": \"12345678\",\n  \"role\": \"OWNER\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                },
-                "url": {
-                  "raw": "{{baseUrl}}/admin/users",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "admin",
-                    "users"
-                  ]
-                },
-                "description": "`role`: `OWNER` | `TECHNICIAN` | `ADMIN`. Saves the new id to `{{userId}}`."
-              }
-            },
-            {
-              "name": "List users",
-              "request": {
-                "method": "GET",
-                "header": [],
-                "url": {
-                  "raw": "{{baseUrl}}/admin/users",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "admin",
-                    "users"
-                  ]
-                },
-                "description": "All users (any role), without passwords."
-              }
-            },
-            {
-              "name": "Get user",
-              "request": {
-                "method": "GET",
-                "header": [],
-                "url": {
-                  "raw": "{{baseUrl}}/admin/users/{{userId}}",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "admin",
-                    "users",
-                    "{{userId}}"
-                  ]
-                }
-              }
-            },
-            {
-              "name": "Block user",
-              "request": {
-                "method": "PATCH",
-                "header": [],
-                "url": {
-                  "raw": "{{baseUrl}}/admin/users/{{userId}}/block",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "admin",
-                    "users",
-                    "{{userId}}",
-                    "block"
-                  ]
-                },
-                "description": "Sets status `BANNED` and logs the user out of every device.\n\n**Response:** `{ banned, message }`"
-              }
-            },
-            {
-              "name": "Unban user",
-              "request": {
-                "method": "PATCH",
-                "header": [],
-                "url": {
-                  "raw": "{{baseUrl}}/admin/users/{{userId}}/unban",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "admin",
-                    "users",
-                    "{{userId}}",
-                    "unban"
-                  ]
-                },
-                "description": "**Response:** `{ active, message }`"
-              }
-            }
-          ]
-        },
-        {
-          "name": "Categories",
-          "description": "",
-          "item": [
-            {
-              "name": "Create category",
-              "event": [
-                {
-                  "listen": "test",
-                  "script": {
-                    "type": "text/javascript",
-                    "exec": [
-                      "const res = pm.response.json();",
-                      "if (res.success && res.data) pm.collectionVariables.set('categoryId', res.data.id);"
-                    ]
-                  }
-                }
-              ],
-              "request": {
-                "method": "POST",
-                "header": [
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"name\": \"أدوات الحدائق\",\n  \"description\": \"جزازات ومقصات ومعدات ري\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                },
-                "url": {
-                  "raw": "{{baseUrl}}/admin/categories",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "admin",
-                    "categories"
-                  ]
-                },
-                "description": "`name` max 100, unique. `description` optional, max 500. Saves `{{categoryId}}`."
-              }
-            },
-            {
-              "name": "List categories",
-              "request": {
-                "method": "GET",
-                "header": [],
-                "url": {
-                  "raw": "{{baseUrl}}/admin/categories",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "admin",
-                    "categories"
-                  ]
-                }
-              }
-            },
-            {
-              "name": "Get category",
-              "request": {
-                "method": "GET",
-                "header": [],
-                "url": {
-                  "raw": "{{baseUrl}}/admin/categories/{{categoryId}}",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "admin",
-                    "categories",
-                    "{{categoryId}}"
-                  ]
-                }
-              }
-            },
-            {
-              "name": "Update category",
-              "request": {
-                "method": "PATCH",
-                "header": [
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"name\": \"أدوات الحدائق والري\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                },
-                "url": {
-                  "raw": "{{baseUrl}}/admin/categories/{{categoryId}}",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "admin",
-                    "categories",
-                    "{{categoryId}}"
-                  ]
-                },
-                "description": "Send only the fields that change."
-              }
-            },
-            {
-              "name": "Delete category",
-              "request": {
-                "method": "DELETE",
-                "header": [],
-                "url": {
-                  "raw": "{{baseUrl}}/admin/categories/{{categoryId}}",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "admin",
-                    "categories",
-                    "{{categoryId}}"
-                  ]
-                },
-                "description": "409 if any tool still uses this category."
-              }
-            }
-          ]
-        },
-        {
-          "name": "Tools",
-          "description": "Tool definitions (prices, deposit, technician fee). Physical copies are managed in **Tool Units**, extra images in **Tool Images**.",
-          "item": [
-            {
-              "name": "Create tool (with units + main image)",
-              "event": [
-                {
-                  "listen": "test",
-                  "script": {
-                    "type": "text/javascript",
-                    "exec": [
-                      "const res = pm.response.json();",
-                      "if (res.success && res.data) pm.collectionVariables.set('toolId', res.data.id);"
-                    ]
-                  }
-                }
-              ],
-              "request": {
-                "method": "POST",
-                "header": [],
-                "body": {
-                  "mode": "formdata",
-                  "formdata": [
-                    {
-                      "key": "name",
-                      "value": "مثقاب كهربائي 600 واط",
-                      "type": "text",
-                      "description": "Required, unique"
-                    },
-                    {
-                      "key": "description",
-                      "value": "مثقاب منزلي خفيف",
-                      "type": "text",
-                      "description": "Optional"
-                    },
-                    {
-                      "key": "categoryId",
-                      "value": "{{categoryId}}",
-                      "type": "text",
-                      "description": "Required"
-                    },
-                    {
-                      "key": "hourlyPrice",
-                      "value": "5000",
-                      "type": "text",
-                      "description": "Required, integer"
-                    },
-                    {
-                      "key": "dailyPrice",
-                      "value": "25000",
-                      "type": "text",
-                      "description": "Required, integer"
-                    },
-                    {
-                      "key": "depositAmount",
-                      "value": "50000",
-                      "type": "text",
-                      "description": "Required, integer"
-                    },
-                    {
-                      "key": "technicianFee",
-                      "value": "10000",
-                      "type": "text",
-                      "description": "Optional, 0 = technician cannot be requested for this tool"
-                    },
-                    {
-                      "key": "isActive",
-                      "value": "true",
-                      "type": "text",
-                      "description": "Optional, default true"
-                    },
-                    {
-                      "key": "availableUnits",
-                      "value": "2",
-                      "type": "text",
-                      "description": "Must equal the number of items in `units`"
-                    },
-                    {
-                      "key": "units",
-                      "value": "[{\"code\":\"DRILL-600-01\"},{\"code\":\"DRILL-600-02\",\"ownerId\":3,\"ownerCommissionRate\":40}]",
-                      "type": "text",
-                      "description": "JSON array. Each unit: code (unique), optional ownerId (OWNER user) + ownerCommissionRate (0–100). No ownerId = company unit."
-                    },
-                    {
-                      "key": "image",
-                      "type": "file",
-                      "src": [],
-                      "description": "Required. jpeg/png/webp, max 5MB. Becomes the primary image."
-                    }
-                  ]
-                },
-                "url": {
-                  "raw": "{{baseUrl}}/admin/tools",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "admin",
-                    "tools"
-                  ]
-                },
-                "description": "**multipart/form-data.** Saves `{{toolId}}`. Returns the full admin tool (same shape as *Get tool*)."
-              }
-            },
-            {
-              "name": "List tools",
-              "request": {
-                "method": "GET",
-                "header": [],
-                "url": {
-                  "raw": "{{baseUrl}}/admin/tools?page=1&limit=10",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "admin",
-                    "tools"
-                  ],
-                  "query": [
-                    {
-                      "key": "page",
-                      "value": "1",
-                      "description": "Default 1",
-                      "disabled": false
-                    },
-                    {
-                      "key": "limit",
-                      "value": "10",
-                      "description": "Default 10",
-                      "disabled": false
-                    },
-                    {
-                      "key": "categoryId",
-                      "value": "{{categoryId}}",
-                      "description": "Filter by category",
-                      "disabled": true
-                    },
-                    {
-                      "key": "search",
-                      "value": "مثقاب",
-                      "description": "Search by name",
-                      "disabled": true
-                    },
-                    {
-                      "key": "isActive",
-                      "value": "true",
-                      "description": "true / false; omit for all",
-                      "disabled": true
-                    }
-                  ]
-                },
-                "description": "Includes inactive tools.\n\n**Response:** `{ items, total, totalPages }`\n\nEach item: catalog fields + `isActive, createdAt, _count.units`."
-              }
-            },
-            {
-              "name": "Get tool",
-              "request": {
-                "method": "GET",
-                "header": [],
-                "url": {
-                  "raw": "{{baseUrl}}/admin/tools/{{toolId}}",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "admin",
-                    "tools",
-                    "{{toolId}}"
-                  ]
-                },
-                "description": "Full admin view: prices, `isActive`, category, all images, `units[{id, code, status, ownerCommissionRate, createdAt, owner}]`, and the packages that include the tool."
-              }
-            },
-            {
-              "name": "Update tool",
-              "request": {
-                "method": "PATCH",
-                "header": [
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"dailyPrice\": 30000,\n  \"technicianFee\": 12000\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                },
-                "url": {
-                  "raw": "{{baseUrl}}/admin/tools/{{toolId}}",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "admin",
-                    "tools",
-                    "{{toolId}}"
-                  ]
-                },
-                "description": "JSON. Any of: `name, description, categoryId, hourlyPrice, dailyPrice, depositAmount, technicianFee, isActive`.\n\nUnits and images are not edited here."
-              }
-            },
-            {
-              "name": "Toggle active (hide / show)",
-              "request": {
-                "method": "PATCH",
-                "header": [],
-                "url": {
-                  "raw": "{{baseUrl}}/admin/tools/{{toolId}}/toggle-active",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "admin",
-                    "tools",
-                    "{{toolId}}",
-                    "toggle-active"
-                  ]
-                },
-                "description": "Hidden tools disappear from the catalog and cannot be booked; existing bookings are kept.\n\n**Response:** `{ id, isActive }`"
-              }
-            },
-            {
-              "name": "Upload safety video",
-              "request": {
-                "method": "PATCH",
-                "header": [],
-                "body": {
-                  "mode": "formdata",
-                  "formdata": [
-                    {
-                      "key": "video",
-                      "type": "file",
-                      "src": [],
-                      "description": "mp4 / webm / mov, max 50MB. Replaces the old video."
-                    }
-                  ]
-                },
-                "url": {
-                  "raw": "{{baseUrl}}/admin/tools/{{toolId}}/safety-video",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "admin",
-                    "tools",
-                    "{{toolId}}",
-                    "safety-video"
-                  ]
-                },
-                "description": "**multipart/form-data.** **Response:** `{ id, name, safetyVideoUrl }`"
-              }
-            }
-          ]
-        },
-        {
-          "name": "Tool Units",
-          "description": "Physical copies of a tool. Each unit has its own `code` and `status` (`AVAILABLE`, `RENTED`, `MAINTENANCE`, `LOST`).",
-          "item": [
-            {
-              "name": "Add unit to tool",
-              "event": [
-                {
-                  "listen": "test",
-                  "script": {
-                    "type": "text/javascript",
-                    "exec": [
-                      "const res = pm.response.json();",
-                      "if (res.success && res.data) pm.collectionVariables.set('toolUnitId', res.data.id);"
-                    ]
-                  }
-                }
-              ],
-              "request": {
-                "method": "POST",
-                "header": [
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"toolId\": {{toolId}},\n  \"code\": \"DRILL-600-03\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                },
-                "url": {
-                  "raw": "{{baseUrl}}/admin/tool-units",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "admin",
-                    "tool-units"
-                  ]
-                },
-                "description": "`toolId` and `code` (unique, max 50) required.\n\nFor an owner's unit also send `ownerId` (OWNER user) and `ownerCommissionRate` (0–100). Saves `{{toolUnitId}}`."
-              }
-            },
-            {
-              "name": "List all units",
-              "request": {
-                "method": "GET",
-                "header": [],
-                "url": {
-                  "raw": "{{baseUrl}}/admin/tool-units",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "admin",
-                    "tool-units"
-                  ]
-                },
-                "description": "Every unit, sorted by code, with `owner` and `tool{id,name}`."
-              }
-            },
-            {
-              "name": "Get unit",
-              "request": {
-                "method": "GET",
-                "header": [],
-                "url": {
-                  "raw": "{{baseUrl}}/admin/tool-units/{{toolUnitId}}",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "admin",
-                    "tool-units",
-                    "{{toolUnitId}}"
-                  ]
-                }
-              }
-            },
-            {
-              "name": "Update unit",
-              "request": {
-                "method": "PATCH",
-                "header": [
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"code\": \"DRILL-600-03B\",\n  \"ownerCommissionRate\": 35\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                },
-                "url": {
-                  "raw": "{{baseUrl}}/admin/tool-units/{{toolUnitId}}",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "admin",
-                    "tool-units",
-                    "{{toolUnitId}}"
-                  ]
-                },
-                "description": "Any of: `code`, `ownerCommissionRate` (integer 0–100, owner units only).\n\n400 if the unit is currently `RENTED`."
-              }
-            }
-          ]
-        },
-        {
-          "name": "Tool Images",
-          "description": "Extra images of a tool (the main image is set when the tool is created).",
-          "item": [
-            {
-              "name": "Upload images",
-              "event": [
-                {
-                  "listen": "test",
-                  "script": {
-                    "type": "text/javascript",
-                    "exec": [
-                      "const res = pm.response.json();",
-                      "if (res.success && res.data) pm.collectionVariables.set('toolImageId', res.data[res.data.length - 1].id);"
-                    ]
-                  }
-                }
-              ],
-              "request": {
-                "method": "POST",
-                "header": [],
-                "body": {
-                  "mode": "formdata",
-                  "formdata": [
-                    {
-                      "key": "images",
-                      "type": "file",
-                      "src": [],
-                      "description": "Up to 5 files, jpeg/png/webp, max 5MB each. Select multiple files in the same key."
-                    }
-                  ]
-                },
-                "url": {
-                  "raw": "{{baseUrl}}/admin/tool-images/{{toolId}}",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "admin",
-                    "tool-images",
-                    "{{toolId}}"
-                  ]
-                },
-                "description": "**multipart/form-data.** Returns all images of the tool `[{id, imageUrl, isPrimary}]`, primary first. Saves the last image id to `{{toolImageId}}`."
-              }
-            },
-            {
-              "name": "Set as primary image",
-              "request": {
-                "method": "PATCH",
-                "header": [],
-                "url": {
-                  "raw": "{{baseUrl}}/admin/tool-images/{{toolImageId}}/primary",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "admin",
-                    "tool-images",
-                    "{{toolImageId}}",
-                    "primary"
-                  ]
-                },
-                "description": "The previous primary image becomes normal. **Response:** `{ id, imageUrl, isPrimary }`"
-              }
-            },
-            {
-              "name": "Delete image",
-              "request": {
-                "method": "DELETE",
-                "header": [],
-                "url": {
-                  "raw": "{{baseUrl}}/admin/tool-images/{{toolImageId}}",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "admin",
-                    "tool-images",
-                    "{{toolImageId}}"
-                  ]
-                },
-                "description": "400 if it is the primary image (set another one as primary first)."
-              }
-            }
-          ]
-        },
-        {
-          "name": "Packages",
-          "description": "Bundles of tools rented together at one price. Packages always use company-owned units.",
-          "item": [
-            {
-              "name": "Create package",
-              "event": [
-                {
-                  "listen": "test",
-                  "script": {
-                    "type": "text/javascript",
-                    "exec": [
-                      "const res = pm.response.json();",
-                      "if (res.success && res.data) pm.collectionVariables.set('packageId', res.data.id);"
-                    ]
-                  }
-                }
-              ],
-              "request": {
-                "method": "POST",
-                "header": [],
-                "body": {
-                  "mode": "formdata",
-                  "formdata": [
-                    {
-                      "key": "name",
-                      "value": "باقة الدهان",
-                      "type": "text",
-                      "description": "Required, unique, max 150"
-                    },
-                    {
-                      "key": "description",
-                      "value": "كل ما تحتاجه لدهان غرفة",
-                      "type": "text",
-                      "description": "Optional"
-                    },
-                    {
-                      "key": "hourlyPrice",
-                      "value": "8000",
-                      "type": "text",
-                      "description": "Required, integer"
-                    },
-                    {
-                      "key": "dailyPrice",
-                      "value": "40000",
-                      "type": "text",
-                      "description": "Required, integer"
-                    },
-                    {
-                      "key": "tools",
-                      "value": "[{\"toolId\":1,\"quantity\":2},{\"toolId\":2}]",
-                      "type": "text",
-                      "description": "JSON array, at least 1. quantity defaults to 1. A tool cannot repeat."
-                    },
-                    {
-                      "key": "image",
-                      "type": "file",
-                      "src": [],
-                      "description": "Optional. jpeg/png/webp, max 5MB."
-                    }
-                  ]
-                },
-                "url": {
-                  "raw": "{{baseUrl}}/admin/packages",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "admin",
-                    "packages"
-                  ]
-                },
-                "description": "**multipart/form-data.** Saves `{{packageId}}`."
-              }
-            },
-            {
-              "name": "List packages",
-              "request": {
-                "method": "GET",
-                "header": [],
-                "url": {
-                  "raw": "{{baseUrl}}/admin/packages",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "admin",
-                    "packages"
-                  ]
-                },
-                "description": "Active and inactive. Each tool inside shows `isActive` so you can spot hidden tools."
-              }
-            },
-            {
-              "name": "Get package",
-              "request": {
-                "method": "GET",
-                "header": [],
-                "url": {
-                  "raw": "{{baseUrl}}/admin/packages/{{packageId}}",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "admin",
-                    "packages",
-                    "{{packageId}}"
-                  ]
-                }
-              }
-            },
-            {
-              "name": "Update package",
-              "request": {
-                "method": "PATCH",
-                "header": [],
-                "body": {
-                  "mode": "formdata",
-                  "formdata": [
-                    {
-                      "key": "name",
-                      "value": "باقة الدهان الكاملة",
-                      "type": "text",
-                      "description": "Optional"
-                    },
-                    {
-                      "key": "dailyPrice",
-                      "value": "45000",
-                      "type": "text",
-                      "description": "Optional"
-                    },
-                    {
-                      "key": "image",
-                      "type": "file",
-                      "src": [],
-                      "description": "Optional, replaces the old image"
-                    }
-                  ]
-                },
-                "url": {
-                  "raw": "{{baseUrl}}/admin/packages/{{packageId}}",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "admin",
-                    "packages",
-                    "{{packageId}}"
-                  ]
-                },
-                "description": "**multipart/form-data.** Any of: `name, description, hourlyPrice, dailyPrice, image`.\n\nTools are changed with the two requests below."
-              }
-            },
-            {
-              "name": "Toggle active (hide / show)",
-              "request": {
-                "method": "PATCH",
-                "header": [],
-                "url": {
-                  "raw": "{{baseUrl}}/admin/packages/{{packageId}}/toggle-active",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "admin",
-                    "packages",
-                    "{{packageId}}",
-                    "toggle-active"
-                  ]
-                },
-                "description": "**Response:** `{ id, isActive }`"
-              }
-            },
-            {
-              "name": "Add / update tool in package",
-              "request": {
-                "method": "POST",
-                "header": [
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"toolId\": 2,\n  \"quantity\": 1\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                },
-                "url": {
-                  "raw": "{{baseUrl}}/admin/packages/{{packageId}}/tools",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "admin",
-                    "packages",
-                    "{{packageId}}",
-                    "tools"
-                  ]
-                },
-                "description": "If the tool is already in the package, its quantity is updated."
-              }
-            },
-            {
-              "name": "Remove tool from package",
-              "request": {
-                "method": "DELETE",
-                "header": [],
-                "url": {
-                  "raw": "{{baseUrl}}/admin/packages/{{packageId}}/tools/{{toolId}}",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "admin",
-                    "packages",
-                    "{{packageId}}",
-                    "tools",
-                    "{{toolId}}"
-                  ]
-                },
-                "description": "400 if it is the last tool in the package."
-              }
-            }
-          ]
-        },
-        {
-          "name": "Settings",
-          "description": "Business values the admin can change. All values are integers.\n\n| key | meaning |\n|---|---|\n| `PROTECTION_FEE_PERCENT` | protection fee, % of rent |\n| `TECHNICIAN_COMMISSION_RATE` | technician share of the technician fee, % |\n| `PRICE_PER_KM` | delivery / collection price per km |\n| `MINIMUM_DELIVERY_FEE` | minimum delivery / collection fee |",
-          "item": [
-            {
-              "name": "List settings",
-              "request": {
-                "method": "GET",
-                "header": [],
-                "url": {
-                  "raw": "{{baseUrl}}/admin/settings",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "admin",
-                    "settings"
-                  ]
-                }
-              }
-            },
-            {
-              "name": "Get setting",
-              "request": {
-                "method": "GET",
-                "header": [],
-                "url": {
-                  "raw": "{{baseUrl}}/admin/settings/{{settingKey}}",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "admin",
-                    "settings",
-                    "{{settingKey}}"
-                  ]
-                },
-                "description": "Key is case-insensitive."
-              }
-            },
-            {
-              "name": "Update setting",
-              "request": {
-                "method": "PATCH",
-                "header": [
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"value\": 15\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                },
-                "url": {
-                  "raw": "{{baseUrl}}/admin/settings/{{settingKey}}",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "admin",
-                    "settings",
-                    "{{settingKey}}"
-                  ]
-                },
-                "description": "`value`: integer ≥ 0. The admin who changed it is recorded."
-              }
-            }
-          ]
-        }
-      ],
-      "auth": {
-        "type": "bearer",
-        "bearer": [
-          {
-            "key": "token",
-            "value": "{{adminToken}}",
-            "type": "string"
-          }
-        ]
-      }
-    }
-  ],
   "variable": [
     {
       "key": "baseUrl",
       "value": "http://localhost:3000"
     },
     {
-      "key": "adminPhone",
-      "value": "+963988133299"
-    },
-    {
-      "key": "adminPassword",
+      "key": "accessToken",
       "value": ""
     },
     {
-      "key": "customerPhone",
-      "value": "0922222222"
-    },
-    {
-      "key": "customerPassword",
-      "value": "123456784"
-    },
-    {
-      "key": "adminToken",
-      "value": ""
-    },
-    {
-      "key": "userToken",
+      "key": "refreshToken",
       "value": ""
     },
     {
       "key": "userId",
+      "value": ""
+    },
+    {
+      "key": "userRole",
+      "value": ""
+    },
+    {
+      "key": "bookingId",
       "value": "1"
     },
     {
-      "key": "categoryId",
+      "key": "bookingItemId",
       "value": "1"
     },
     {
@@ -1686,16 +43,3721 @@
       "value": "1"
     },
     {
-      "key": "toolImageId",
-      "value": "1"
-    },
-    {
       "key": "packageId",
       "value": "1"
     },
     {
-      "key": "settingKey",
-      "value": "PROTECTION_FEE_PERCENT"
+      "key": "categoryId",
+      "value": "1"
+    },
+    {
+      "key": "cartItemId",
+      "value": "1"
+    },
+    {
+      "key": "assignmentId",
+      "value": "1"
+    },
+    {
+      "key": "ownerId",
+      "value": "3"
+    },
+    {
+      "key": "technicianId",
+      "value": "1"
+    },
+    {
+      "key": "imageId",
+      "value": "1"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Auth",
+      "item": [
+        {
+          "name": "Register",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            },
+            "description": "Starts registration and sends OTP. Phone: 09… / +9639… / 009639…",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"أحمد\",\n  \"lastName\": \"علي\",\n  \"phone\": \"0912345678\",\n  \"password\": \"password1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Verify OTP (register)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/verify-otp",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "verify-otp"
+              ]
+            },
+            "description": "Creates the CUSTOMER account. Saves tokens if returned.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"0912345678\",\n  \"otp\": \"123456\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const json = pm.response.json();",
+                  "  const data = json.data || json;",
+                  "  if (data.accessToken) pm.collectionVariables.set(\"accessToken\", data.accessToken);",
+                  "  if (data.refreshToken) pm.collectionVariables.set(\"refreshToken\", data.refreshToken);",
+                  "  if (data.user?.id) pm.collectionVariables.set(\"userId\", String(data.user.id));",
+                  "  if (data.user?.role) pm.collectionVariables.set(\"userRole\", data.user.role);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Rate-limited (5/min). Saves accessToken + refreshToken.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"+963922222222\",\n  \"password\": \"123456784\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const json = pm.response.json();",
+                  "  const data = json.data || json;",
+                  "  if (data.accessToken) pm.collectionVariables.set(\"accessToken\", data.accessToken);",
+                  "  if (data.refreshToken) pm.collectionVariables.set(\"refreshToken\", data.refreshToken);",
+                  "  if (data.user?.id) pm.collectionVariables.set(\"userId\", String(data.user.id));",
+                  "  if (data.user?.role) pm.collectionVariables.set(\"userRole\", data.user.role);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login (Admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Use ADMIN_PASSWORD from server env.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"+963988133299\",\n  \"password\": \"CHANGE_ME\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const json = pm.response.json();",
+                  "  const data = json.data || json;",
+                  "  if (data.accessToken) pm.collectionVariables.set(\"accessToken\", data.accessToken);",
+                  "  if (data.refreshToken) pm.collectionVariables.set(\"refreshToken\", data.refreshToken);",
+                  "  if (data.user?.id) pm.collectionVariables.set(\"userId\", String(data.user.id));",
+                  "  if (data.user?.role) pm.collectionVariables.set(\"userRole\", data.user.role);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/refresh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "refresh"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{refreshToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const json = pm.response.json();",
+                  "  const data = json.data || json;",
+                  "  if (data.accessToken) pm.collectionVariables.set(\"accessToken\", data.accessToken);",
+                  "  if (data.refreshToken) pm.collectionVariables.set(\"refreshToken\", data.refreshToken);",
+                  "  if (data.user?.id) pm.collectionVariables.set(\"userId\", String(data.user.id));",
+                  "  if (data.user?.role) pm.collectionVariables.set(\"userRole\", data.user.role);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Forgot password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/forgot-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "forgot-password"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"0912345678\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Reset password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/reset-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "reset-password"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"0912345678\",\n  \"otp\": \"123456\",\n  \"newPassword\": \"password1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "logout"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Logout other sessions",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/logout-others",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "logout-others"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "My sessions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/sessions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "sessions"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        }
+      ],
+      "description": "Public + authenticated auth endpoints."
+    },
+    {
+      "name": "2. My Profile",
+      "item": [
+        {
+          "name": "Get me",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "me"
+              ]
+            },
+            "description": "Roles: CUSTOMER, TECHNICIAN, OWNER (Admin also passes RolesGuard)."
+          },
+          "response": []
+        },
+        {
+          "name": "Update me",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"سارة\",\n  \"lastName\": \"الأحمد\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ],
+      "description": ""
+    },
+    {
+      "name": "3. Catalog (public)",
+      "item": [
+        {
+          "name": "List categories",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/categories",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "categories"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "Get category",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/categories/{{categoryId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "categories",
+                "{{categoryId}}"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "List tools",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tools?page=1&limit=10&categoryId=1&search=مثقاب",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tools"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "",
+                  "disabled": false
+                },
+                {
+                  "key": "limit",
+                  "value": "10",
+                  "description": "",
+                  "disabled": false
+                },
+                {
+                  "key": "categoryId",
+                  "value": "1",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "search",
+                  "value": "مثقاب",
+                  "description": "",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Active tools only. Includes availableCount / inCartCount / availabilityStatus."
+          },
+          "response": []
+        },
+        {
+          "name": "Get tool",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tools/{{toolId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tools",
+                "{{toolId}}"
+              ]
+            },
+            "description": "Includes consultationPhone (C7) and packages that contain this tool."
+          },
+          "response": []
+        },
+        {
+          "name": "List packages",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/packages",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "packages"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "Get package",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/packages/{{packageId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "packages",
+                "{{packageId}}"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        }
+      ],
+      "description": "No auth required. Only active tools/packages."
+    },
+    {
+      "name": "4. Customer — Cart & Bookings",
+      "item": [
+        {
+          "name": "Cart",
+          "item": [
+            {
+              "name": "Get cart",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/bookings/cart",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "bookings",
+                    "cart"
+                  ]
+                },
+                "description": "Null/empty when no cart. Includes hold + summary (perHour, perDay, depositTotal, deliveryTotal, protectionPercent, technician)."
+              },
+              "response": []
+            },
+            {
+              "name": "Add tool to cart",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/bookings/cart/items",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "bookings",
+                    "cart",
+                    "items"
+                  ]
+                },
+                "description": "Holds AVAILABLE copies for CART_HOLD_MINUTES (default 5).",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"toolId\": 1,\n  \"quantity\": 1\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Add package to cart",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/bookings/cart/items",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "bookings",
+                    "cart",
+                    "items"
+                  ]
+                },
+                "description": "Company units only. If incomplete, returns notice and adds available tools at normal prices.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"packageId\": 1\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Remove cart item",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/bookings/cart/items/{{cartItemId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "bookings",
+                    "cart",
+                    "items",
+                    "{{cartItemId}}"
+                  ]
+                },
+                "description": ""
+              },
+              "response": []
+            },
+            {
+              "name": "Remove cart package",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/bookings/cart/packages/{{packageId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "bookings",
+                    "cart",
+                    "packages",
+                    "{{packageId}}"
+                  ]
+                },
+                "description": ""
+              },
+              "response": []
+            },
+            {
+              "name": "Set delivery / return",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/bookings/cart/delivery",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "bookings",
+                    "cart",
+                    "delivery"
+                  ]
+                },
+                "description": "deliveryMethod: PICKUP|DELIVERY. returnMethod: SELF|COLLECTION. For DELIVERY or COLLECTION also send addressText, latitude, longitude.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"deliveryMethod\": \"PICKUP\",\n  \"returnMethod\": \"SELF\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Set delivery (with address)",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/bookings/cart/delivery",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "bookings",
+                    "cart",
+                    "delivery"
+                  ]
+                },
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"deliveryMethod\": \"DELIVERY\",\n  \"returnMethod\": \"COLLECTION\",\n  \"addressText\": \"دمشق، المزة\",\n  \"latitude\": 33.5138,\n  \"longitude\": 36.2765\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Confirm booking",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/bookings/confirm",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "bookings",
+                    "confirm"
+                  ]
+                },
+                "description": "Allowed any hour. May return **409** if cart changed (removedTools / splitPackages / cart). Save bookingId from response.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"rentalType\": \"DAILY\",\n  \"duration\": 1,\n  \"withProtection\": true,\n  \"withTechnician\": false\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            }
+          ],
+          "description": ""
+        },
+        {
+          "name": "My bookings",
+          "item": [
+            {
+              "name": "List my bookings",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/bookings/my?page=1&limit=10&status=CONFIRMED",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "bookings",
+                    "my"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1",
+                      "description": "",
+                      "disabled": false
+                    },
+                    {
+                      "key": "limit",
+                      "value": "10",
+                      "description": "",
+                      "disabled": false
+                    },
+                    {
+                      "key": "status",
+                      "value": "CONFIRMED",
+                      "description": "",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "description": ""
+              },
+              "response": []
+            },
+            {
+              "name": "Booking details",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/bookings/{{bookingId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "bookings",
+                    "{{bookingId}}"
+                  ]
+                },
+                "description": "Includes selfCancelDeadline and technicianAssignment."
+              },
+              "response": []
+            },
+            {
+              "name": "Cancel booking (self)",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/bookings/{{bookingId}}/cancel",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "bookings",
+                    "{{bookingId}}",
+                    "cancel"
+                  ]
+                },
+                "description": "Only CONFIRMED within CANCEL_WINDOW_MINUTES (30). Also cancels technician request.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            }
+          ],
+          "description": ""
+        }
+      ],
+      "description": "Role: CUSTOMER"
+    },
+    {
+      "name": "5. Admin — Bookings",
+      "item": [
+        {
+          "name": "List bookings",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/bookings?page=1&limit=10&status=CONFIRMED&deliveryMethod=DELIVERY&search=KH-&overdue=true&endingWithinMinutes=60&from=2026-01-01&to=2026-12-31",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "bookings"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "",
+                  "disabled": false
+                },
+                {
+                  "key": "limit",
+                  "value": "10",
+                  "description": "",
+                  "disabled": false
+                },
+                {
+                  "key": "status",
+                  "value": "CONFIRMED",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "deliveryMethod",
+                  "value": "DELIVERY",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "search",
+                  "value": "KH-",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "overdue",
+                  "value": "true",
+                  "description": "ACTIVE past endTime",
+                  "disabled": true
+                },
+                {
+                  "key": "endingWithinMinutes",
+                  "value": "60",
+                  "description": "ACTIVE ending soon (reminder calls)",
+                  "disabled": true
+                },
+                {
+                  "key": "from",
+                  "value": "2026-01-01",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "2026-12-31",
+                  "description": "",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Each row: isOverdue, noShowCount. Carts (INCART) never listed."
+          },
+          "response": []
+        },
+        {
+          "name": "Booking details",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/bookings/{{bookingId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "bookings",
+                "{{bookingId}}"
+              ]
+            },
+            "description": "Includes amountDueAtHandover, payments, inspections, units, technician."
+          },
+          "response": []
+        },
+        {
+          "name": "Set driver",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/bookings/{{bookingId}}/driver",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "bookings",
+                "{{bookingId}}",
+                "driver"
+              ]
+            },
+            "description": "Only when booking has delivery/collection address.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"driverName\": \"محمد\",\n  \"driverPhone\": \"+963944444444\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Swap unit (before handover)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/bookings/{{bookingId}}/items/{{bookingItemId}}/unit",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "bookings",
+                "{{bookingId}}",
+                "items",
+                "{{bookingItemId}}",
+                "unit"
+              ]
+            },
+            "description": "Same tool, free unit. Package lines: company units only.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"toolUnitId\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Handover",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/bookings/{{bookingId}}/handover",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "bookings",
+                "{{bookingId}}",
+                "handover"
+              ]
+            },
+            "description": "Business hours only. Starts rental clock. Records cash + owner earnings. Multipart.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "items",
+                  "value": "[{\"bookingItemId\":1,\"notes\":\"سليم\"},{\"bookingItemId\":2,\"toolUnitId\":5,\"notes\":\"تبديل نسخة\"}]",
+                  "type": "text",
+                  "description": "JSON array. Photo i belongs to items[i]. Optional toolUnitId per line."
+                },
+                {
+                  "key": "images",
+                  "type": "file",
+                  "src": [],
+                  "description": "One photo per item, same order"
+                },
+                {
+                  "key": "images",
+                  "type": "file",
+                  "src": [],
+                  "description": "Second photo if 2 items"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Return one item",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/bookings/{{bookingId}}/items/{{bookingItemId}}/return",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "bookings",
+                "{{bookingId}}",
+                "items",
+                "{{bookingItemId}}",
+                "return"
+              ]
+            },
+            "description": "Per-copy return. Unit → AVAILABLE. Late fee + deposit refund/keep. Booking RETURNED when last item closed.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "damageLevel",
+                  "value": "NONE",
+                  "type": "text",
+                  "description": "NONE | MINOR | MAJOR"
+                },
+                {
+                  "key": "notes",
+                  "value": "تم الإرجاع",
+                  "type": "text"
+                },
+                {
+                  "key": "actualReturnTime",
+                  "value": "",
+                  "type": "text",
+                  "description": "ISO date — only for COLLECTION (driver pickup time)",
+                  "disabled": true
+                },
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": [],
+                  "description": "Required return photo"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Mark item lost/stolen",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/bookings/{{bookingId}}/items/{{bookingItemId}}/lost",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "bookings",
+                "{{bookingId}}",
+                "items",
+                "{{bookingItemId}}",
+                "lost"
+              ]
+            },
+            "description": "Keeps deposit (MAJOR). Unit → LOST. No late fee.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "notes",
+                  "value": "لم يعد الزبون بالأداة، سرقة",
+                  "type": "text"
+                },
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": [],
+                  "description": "Optional evidence photo"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Mark no-show",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/bookings/{{bookingId}}/no-show",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "bookings",
+                "{{bookingId}}",
+                "no-show"
+              ]
+            },
+            "description": "CONFIRMED → CANCELLED / NO_SHOW. Frees units + cancels technician.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin cancel",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/bookings/{{bookingId}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "bookings",
+                "{{bookingId}}",
+                "cancel"
+              ]
+            },
+            "description": "cancelReason: CUSTOMER_REQUEST | TOOL_UNAVAILABLE | DELIVERY_NOT_POSSIBLE (delivery bookings only).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cancelReason\": \"CUSTOMER_REQUEST\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ],
+      "description": "Role: ADMIN. Base path is /admin/bookings (NOT /bookings/admin)."
+    },
+    {
+      "name": "6. Technician",
+      "item": [
+        {
+          "name": "Open requests",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/technician-requests/open?page=1&limit=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "technician-requests",
+                "open"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "",
+                  "disabled": false
+                },
+                {
+                  "key": "limit",
+                  "value": "10",
+                  "description": "",
+                  "disabled": false
+                }
+              ]
+            },
+            "description": "Visible only after 30 min from booking confirm. Refresh manually (no push)."
+          },
+          "response": []
+        },
+        {
+          "name": "Accept request",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/technician-requests/{{assignmentId}}/accept",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "technician-requests",
+                "{{assignmentId}}",
+                "accept"
+              ]
+            },
+            "description": "First-come wins. 409 if already taken. Cannot accept own booking.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Complete job",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/technician-requests/{{assignmentId}}/complete",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "technician-requests",
+                "{{assignmentId}}",
+                "complete"
+              ]
+            },
+            "description": "Booking must be ACTIVE or RETURNED. No cancel after accept.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "My jobs",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/technician-requests/my?page=1&limit=10&status=ACCEPTED",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "technician-requests",
+                "my"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "",
+                  "disabled": false
+                },
+                {
+                  "key": "limit",
+                  "value": "10",
+                  "description": "",
+                  "disabled": false
+                },
+                {
+                  "key": "status",
+                  "value": "ACCEPTED",
+                  "description": "",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "My job details",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/technician-requests/my/{{assignmentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "technician-requests",
+                "my",
+                "{{assignmentId}}"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "My summary",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/technician-requests/my/summary",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "technician-requests",
+                "my",
+                "summary"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "My payouts",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/technician-requests/my/payouts?page=1&limit=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "technician-requests",
+                "my",
+                "payouts"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "20",
+                  "description": "",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        }
+      ],
+      "description": "Role: TECHNICIAN. Login as a technician user created by admin."
+    },
+    {
+      "name": "7. Admin — Technician assignments",
+      "item": [
+        {
+          "name": "List assignments",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/technician-assignments?page=1&limit=10&status=OPEN&technicianId=1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "technician-assignments"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "",
+                  "disabled": false
+                },
+                {
+                  "key": "limit",
+                  "value": "10",
+                  "description": "",
+                  "disabled": false
+                },
+                {
+                  "key": "status",
+                  "value": "OPEN",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "technicianId",
+                  "value": "1",
+                  "description": "",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "Balances",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/technician-assignments/balances",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "technician-assignments",
+                "balances"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "Assignment details",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/technician-assignments/{{assignmentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "technician-assignments",
+                "{{assignmentId}}"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "Pay technician",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/technician-assignments/pay",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "technician-assignments",
+                "pay"
+              ]
+            },
+            "description": "Optional assignmentIds[]. Marks paidAt + TECHNICIAN_PAYOUT.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"technicianId\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Reopen (no-show technician)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/technician-assignments/{{assignmentId}}/reopen",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "technician-assignments",
+                "{{assignmentId}}",
+                "reopen"
+              ]
+            },
+            "description": "After banning the technician, put the request back to OPEN.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ],
+      "description": "Role: ADMIN"
+    },
+    {
+      "name": "8. Owner — Earnings",
+      "item": [
+        {
+          "name": "My earnings",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/owner-earnings/my?page=1&limit=10&status=PENDING",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner-earnings",
+                "my"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "",
+                  "disabled": false
+                },
+                {
+                  "key": "limit",
+                  "value": "10",
+                  "description": "",
+                  "disabled": false
+                },
+                {
+                  "key": "status",
+                  "value": "PENDING",
+                  "description": "",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "My summary",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/owner-earnings/my/summary",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner-earnings",
+                "my",
+                "summary"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "My payouts",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/owner-earnings/my/payouts?page=1&limit=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner-earnings",
+                "my",
+                "payouts"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "20",
+                  "description": "",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        }
+      ],
+      "description": "Role: OWNER"
+    },
+    {
+      "name": "9. Admin — Owner earnings",
+      "item": [
+        {
+          "name": "List earnings",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/owner-earnings?page=1&limit=10&ownerId=3&status=PENDING",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "owner-earnings"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "",
+                  "disabled": false
+                },
+                {
+                  "key": "limit",
+                  "value": "10",
+                  "description": "",
+                  "disabled": false
+                },
+                {
+                  "key": "ownerId",
+                  "value": "3",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "PENDING",
+                  "description": "",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "Balances",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/owner-earnings/balances",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "owner-earnings",
+                "balances"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "Pay owner",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/owner-earnings/pay",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "owner-earnings",
+                "pay"
+              ]
+            },
+            "description": "Optional earningIds[]. PENDING → PAID + OWNER_PAYOUT.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ownerId\": 3\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ],
+      "description": "Role: ADMIN"
+    },
+    {
+      "name": "10. Admin — Payments",
+      "item": [
+        {
+          "name": "List payments",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payments?page=1&limit=20&type=RENT&bookingId=1&recipientUserId=3&from=2026-01-01&to=2026-12-31",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "",
+                  "disabled": false
+                },
+                {
+                  "key": "limit",
+                  "value": "20",
+                  "description": "",
+                  "disabled": false
+                },
+                {
+                  "key": "type",
+                  "value": "RENT",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "bookingId",
+                  "value": "1",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "recipientUserId",
+                  "value": "3",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "from",
+                  "value": "2026-01-01",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "2026-12-31",
+                  "description": "",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Types: RENT, DEPOSIT, DEPOSIT_REFUND, LATE_FEE, PROTECTION_FEE, DELIVERY_FEE, COLLECTION_FEE, TECHNICIAN_FEE, TECHNICIAN_PAYOUT, OWNER_PAYOUT"
+          },
+          "response": []
+        },
+        {
+          "name": "Payments summary",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payments/summary?from=2026-01-01&to=2026-12-31",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments",
+                "summary"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "2026-01-01",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "2026-12-31",
+                  "description": "",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "cashIn, cashOut, net, byType"
+          },
+          "response": []
+        }
+      ],
+      "description": "Role: ADMIN"
+    },
+    {
+      "name": "11. Admin — Categories",
+      "item": [
+        {
+          "name": "Create category",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/categories",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "categories"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"معدات البناء\",\n  \"description\": \"مثاقب ومطارق\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "List categories",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/categories",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "categories"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "Get category",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/categories/{{categoryId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "categories",
+                "{{categoryId}}"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "Update category",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/categories/{{categoryId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "categories",
+                "{{categoryId}}"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"معدات البناء والحفر\",\n  \"description\": \"محدث\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Delete category",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/categories/{{categoryId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "categories",
+                "{{categoryId}}"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        }
+      ],
+      "description": "Role: ADMIN"
+    },
+    {
+      "name": "12. Admin — Tools",
+      "item": [
+        {
+          "name": "Create tool",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/tools",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "tools"
+              ]
+            },
+            "description": "Multipart. Do NOT send availableUnits.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "name",
+                  "value": "مثقاب كهربائي",
+                  "type": "text"
+                },
+                {
+                  "key": "description",
+                  "value": "مثقاب احترافي",
+                  "type": "text"
+                },
+                {
+                  "key": "categoryId",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "hourlyPrice",
+                  "value": "5000",
+                  "type": "text"
+                },
+                {
+                  "key": "dailyPrice",
+                  "value": "25000",
+                  "type": "text"
+                },
+                {
+                  "key": "depositAmount",
+                  "value": "50000",
+                  "type": "text"
+                },
+                {
+                  "key": "technicianFee",
+                  "value": "10000",
+                  "type": "text"
+                },
+                {
+                  "key": "isActive",
+                  "value": "true",
+                  "type": "text"
+                },
+                {
+                  "key": "units",
+                  "value": "[{\"code\":\"DRILL-01\",\"isOwnedByOwner\":false},{\"code\":\"DRILL-02\",\"isOwnedByOwner\":true,\"ownerId\":3,\"ownerCommissionRate\":70}]",
+                  "type": "text",
+                  "description": "JSON array. availableUnits field is REMOVED — send units only."
+                },
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": [],
+                  "description": "Required primary image"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "List tools",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/tools?page=1&limit=10&categoryId=1&search=&isActive=true",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "tools"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "",
+                  "disabled": false
+                },
+                {
+                  "key": "limit",
+                  "value": "10",
+                  "description": "",
+                  "disabled": false
+                },
+                {
+                  "key": "categoryId",
+                  "value": "1",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "search",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isActive",
+                  "value": "true",
+                  "description": "",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "Get tool",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/tools/{{toolId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "tools",
+                "{{toolId}}"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "Update tool",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/tools/{{toolId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "tools",
+                "{{toolId}}"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"مثقاب كهربائي مطرقي\",\n  \"hourlyPrice\": 5500,\n  \"dailyPrice\": 27000,\n  \"depositAmount\": 50000,\n  \"technicianFee\": 12000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Toggle active",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/tools/{{toolId}}/toggle-active",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "tools",
+                "{{toolId}}",
+                "toggle-active"
+              ]
+            },
+            "description": "Inactive tools hidden from catalog; new bookings rejected.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Upload safety video",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/tools/{{toolId}}/safety-video",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "tools",
+                "{{toolId}}",
+                "safety-video"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "video",
+                  "type": "file",
+                  "src": [],
+                  "description": "mp4/webm/mov, max 50MB"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Safety video QR",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/tools/{{toolId}}/safety-video-qr",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "tools",
+                "{{toolId}}",
+                "safety-video-qr"
+              ]
+            },
+            "description": "Returns safetyVideoUrl + qrCodeBase64."
+          },
+          "response": []
+        }
+      ],
+      "description": "Role: ADMIN"
+    },
+    {
+      "name": "13. Admin — Tool units",
+      "item": [
+        {
+          "name": "Create unit",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/tool-units",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "tool-units"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"toolId\": 1,\n  \"code\": \"DRILL-03\",\n  \"isOwnedByOwner\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Create owned unit",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/tool-units",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "tool-units"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"toolId\": 1,\n  \"code\": \"DRILL-OWN-01\",\n  \"isOwnedByOwner\": true,\n  \"ownerId\": 3,\n  \"ownerCommissionRate\": 65\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "List units",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/tool-units?toolId=1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "tool-units"
+              ],
+              "query": [
+                {
+                  "key": "toolId",
+                  "value": "1",
+                  "description": "",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "Get unit",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/tool-units/{{toolUnitId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "tool-units",
+                "{{toolUnitId}}"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "Update unit",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/tool-units/{{toolUnitId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "tool-units",
+                "{{toolUnitId}}"
+              ]
+            },
+            "description": "Blocked while RENTED.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"DRILL-03-B\",\n  \"ownerCommissionRate\": 70\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update unit status",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/tool-units/{{toolUnitId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "tool-units",
+                "{{toolUnitId}}",
+                "status"
+              ]
+            },
+            "description": "AVAILABLE | MAINTENANCE | LOST. Blocked while RENTED. Manual only (C83).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"MAINTENANCE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ],
+      "description": "Role: ADMIN"
+    },
+    {
+      "name": "14. Admin — Tool images",
+      "item": [
+        {
+          "name": "Upload images",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/tool-images/{{toolId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "tool-images",
+                "{{toolId}}"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "images",
+                  "type": "file",
+                  "src": []
+                },
+                {
+                  "key": "images",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Set primary",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/tool-images/{{imageId}}/primary",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "tool-images",
+                "{{imageId}}",
+                "primary"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Delete image",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/tool-images/{{imageId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "tool-images",
+                "{{imageId}}"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        }
+      ],
+      "description": "Role: ADMIN"
+    },
+    {
+      "name": "15. Admin — Packages",
+      "item": [
+        {
+          "name": "Create package",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/packages",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "packages"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "name",
+                  "value": "باقة الحفر",
+                  "type": "text"
+                },
+                {
+                  "key": "description",
+                  "value": "مثقاب + منشار",
+                  "type": "text"
+                },
+                {
+                  "key": "hourlyPrice",
+                  "value": "10000",
+                  "type": "text"
+                },
+                {
+                  "key": "dailyPrice",
+                  "value": "45000",
+                  "type": "text"
+                },
+                {
+                  "key": "tools",
+                  "value": "[{\"toolId\":1,\"quantity\":1},{\"toolId\":2,\"quantity\":1}]",
+                  "type": "text"
+                },
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": [],
+                  "description": "Optional"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "List packages",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/packages",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "packages"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "Get package",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/packages/{{packageId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "packages",
+                "{{packageId}}"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "Update package",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/packages/{{packageId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "packages",
+                "{{packageId}}"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "name",
+                  "value": "باقة الحفر المحدثة",
+                  "type": "text"
+                },
+                {
+                  "key": "hourlyPrice",
+                  "value": "11000",
+                  "type": "text"
+                },
+                {
+                  "key": "dailyPrice",
+                  "value": "48000",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Toggle active",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/packages/{{packageId}}/toggle-active",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "packages",
+                "{{packageId}}",
+                "toggle-active"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Add tool to package",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/packages/{{packageId}}/tools",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "packages",
+                "{{packageId}}",
+                "tools"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"toolId\": 1,\n  \"quantity\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Remove tool from package",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/packages/{{packageId}}/tools/{{toolId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "packages",
+                "{{packageId}}",
+                "tools",
+                "{{toolId}}"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        }
+      ],
+      "description": "Role: ADMIN"
+    },
+    {
+      "name": "16. Admin — Users",
+      "item": [
+        {
+          "name": "Create owner/technician/admin",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "users"
+              ]
+            },
+            "description": "role: OWNER | TECHNICIAN | ADMIN",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"فني\",\n  \"lastName\": \"جديد\",\n  \"phone\": \"0933333344\",\n  \"password\": \"password1\",\n  \"role\": \"TECHNICIAN\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "List users",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/users?role=OWNER",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "users"
+              ],
+              "query": [
+                {
+                  "key": "role",
+                  "value": "OWNER",
+                  "description": "",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "Get user",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/users/{{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "users",
+                "{{userId}}"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "Block user",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/users/{{userId}}/block",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "users",
+                "{{userId}}",
+                "block"
+              ]
+            },
+            "description": "Sets BANNED and revokes sessions.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Unban user",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/users/{{userId}}/unban",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "users",
+                "{{userId}}",
+                "unban"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ],
+      "description": "Role: ADMIN"
+    },
+    {
+      "name": "17. Admin — Settings",
+      "item": [
+        {
+          "name": "List settings",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/settings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "settings"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "Get setting",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/settings/PRICE_PER_KM",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "settings",
+                "PRICE_PER_KM"
+              ]
+            },
+            "description": "Keys: PROTECTION_FEE_PERCENT, TECHNICIAN_COMMISSION_PERCENT, PRICE_PER_KM, MINIMUM_DELIVERY_FEE"
+          },
+          "response": []
+        },
+        {
+          "name": "Update setting",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/settings/PRICE_PER_KM",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "settings",
+                "PRICE_PER_KM"
+              ]
+            },
+            "description": "Percents 0–100. Money keys must be multiples of 5.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"value\": 1000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ],
+      "description": "Role: ADMIN"
     }
   ]
 }
