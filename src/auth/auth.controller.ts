@@ -1,11 +1,4 @@
-import {
-  Body,
-  Controller,
-  Get,
-  Post,
-  Req,
-  UseGuards,
-} from '@nestjs/common';
+import { Body, Controller, Get, Post, Req, UseGuards } from '@nestjs/common';
 import { AuthService } from './auth.service.js';
 
 import { CurrentUser } from '../common/decoraters/user.decorater.js';
@@ -18,7 +11,6 @@ import { LoginDto } from './dto/Login.dto.js';
 import { RefreshTokenDto } from './dto/refreshTokenDto.js';
 import { ForgotPasswordDto } from './dto/forgotPasswordDto.js';
 import { ResetPasswordDto } from './dto/resetPassworddto.js';
-
 
 @Controller('auth')
 export class AuthController {
@@ -57,7 +49,7 @@ export class AuthController {
   forgotPassword(@Body() dto: ForgotPasswordDto) {
     return this.authService.forgotPassword(dto.phone);
   }
-  
+
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Post('reset-password')
   resetPassword(@Body() dto: ResetPasswordDto) {

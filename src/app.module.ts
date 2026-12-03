@@ -47,8 +47,9 @@ import { OwnerEarningModule } from './owner-earning/owner-earning.module.js';
     PackageModule,
     AdminModule,
     BookingModule,
+    TechnicianAssignmentModule,
     PaymentModule,
-    OwnerEarningModule
+    OwnerEarningModule,
   ],
   controllers: [],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

@@ -4,6 +4,7 @@ import {
   BookingStatus,
   CancelReason,
   Prisma,
+  TechnicianAssignmentStatus,
   ToolUnitStatus,
 } from '../generated/prisma/client.js';
 import { FilterMyBookingsDto } from './dto/request/customer/filter-my-bookings.dto.js';
@@ -50,7 +51,11 @@ export class BookingService {
       throw new NotFoundException('الحجز غير موجود');
     }
 
-    return booking;
+    const canSelfCancel = booking.status === BookingStatus.CONFIRMED && !!booking.confirmedAt;
+    return {
+      ...booking,
+      selfCancelDeadline: canSelfCancel ? this.config.cancelDeadline(booking.confirmedAt!) : null,
+    };
   }
 
   async cancelBooking(customerId: number, bookingId: number) {
@@ -95,6 +100,15 @@ export class BookingService {
       await tx.toolUnit.updateMany({
         where: { id: { in: unitIds }, status: ToolUnitStatus.RENTED },
         data: { status: ToolUnitStatus.AVAILABLE },
+      });
+
+      // Any cancel closes the technician request in the same step (C42).
+      await tx.technicianAssignment.updateMany({
+        where: {
+          bookingId,
+          status: { in: [TechnicianAssignmentStatus.OPEN, TechnicianAssignmentStatus.ACCEPTED] },
+        },
+        data: { status: TechnicianAssignmentStatus.CANCELLED },
       });
     });
 

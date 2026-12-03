@@ -7,6 +7,7 @@ import {
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { CreateToolUnitDto } from './dto/create-tool-unit.dto.js';
 import { UpdateToolUnitDto } from './dto/update-tool-unit.dto.js';
+import { UpdateToolUnitStatusDto } from './dto/update-tool-unit-status.dto.js';
 import { ToolUnitStatus } from '../../common/enums/toolUnit_status.js';
 import { EnumRoles } from '../../common/enums/enum_Roles.js';
 import { toolUnitWithToolSelect } from './admin-tool-units.select.js';
@@ -88,19 +89,27 @@ export class AdminToolUnitsService {
 
     await this.validateUnitsData([unit]);
 
-    return this.prisma.$transaction(async (tx) => {
-      await tx.tool.update({
-        where: { id: unit.toolId },
-        data: { availableUnits: { increment: 1 } },
-      });
-
-      return tx.toolUnit.create({
-        data: unit,
-        select: toolUnitWithToolSelect,
-      });
+    return this.prisma.toolUnit.create({
+      data: unit,
+      select: toolUnitWithToolSelect,
     });
+  }
 
+  // PATCH /admin/tool-units/:id/status
+  // Manual status change (C83, C98): a return never moves a copy to MAINTENANCE or LOST by itself.
+  // RENTED is set and cleared only by the booking flow.
+  async updateStatus(id: number, d: UpdateToolUnitStatusDto) {
+    const unit = await this.findOne(id);
 
+    if (unit.status === ToolUnitStatus.RENTED) {
+      throw new BadRequestException('لا يمكن تغيير حالة نسخة مؤجرة حالياً، يجب إرجاعها أولاً');
+    }
+
+    return this.prisma.toolUnit.update({
+      where: { id },
+      data: { status: d.status },
+      select: toolUnitWithToolSelect,
+    });
   }
 
   async findAll(toolId?: number) {

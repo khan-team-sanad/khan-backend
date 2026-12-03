@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { UpdateSettingDto } from './dto/update-setting.dto.js';
+import { validateSettingValue } from '../../booking/booking-config.service.js';
 
 @Injectable()
 export class AdminSettingsService {
@@ -39,6 +40,7 @@ export class AdminSettingsService {
   async update(key: string, dto: UpdateSettingDto, adminId: number) {
     const normalizedKey = key.trim().toUpperCase();
     await this.getById(normalizedKey);
+    validateSettingValue(normalizedKey, dto.value);
 
     return this.prisma.setting.update({
       where: { key: normalizedKey },

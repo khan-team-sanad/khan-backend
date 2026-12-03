@@ -17,9 +17,11 @@ import { AddToCartDto } from './dto/request/customer/add-to-cart.dto.js';
 import { SetDeliveryDto } from './dto/request/customer/set-delivery.dto.js';
 import { ConfirmBookingDto } from './dto/request/customer/confirm-booking.dto.js';
 import {
+  CartChangedNotice,
   CartHold,
   MissingTool,
   PackageNotice,
+  TechnicianPreview,
   UnavailableTool,
 } from './dto/response/customer/cart.response.js';
 import { BookingConfigService, SettingKey } from './booking-config.service.js';
@@ -29,11 +31,12 @@ import {
   haversineKm,
   percentOf,
   rentalPrice,
-  roundToNearestTen,
+  roundCash,
   splitEvenly,
   sumBy,
   tripFee,
 } from './booking.pricing.js';
+import { distinctTools, toolsFee } from '../technician-assignment/technician.helpers.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -56,13 +59,14 @@ const confirmCartSelect = {
       packageId: true,
       hourlyPriceAtBooking: true,
       dailyPriceAtBooking: true,
-      tool: { select: { name: true } },
+      tool: { select: { name: true, isActive: true, technicianFee: true } },
     },
+    orderBy: { id: 'asc' },
   },
   bookingPackages: {
     select: {
       id: true,
-      package: { select: { id: true, hourlyPrice: true, dailyPrice: true } },
+      package: { select: { id: true, name: true, hourlyPrice: true, dailyPrice: true } },
     },
   },
 } satisfies Prisma.BookingSelect;
@@ -158,14 +162,14 @@ export class CartService {
 
   // ==================== Confirm ====================
 
+  // Placing a booking is allowed at any hour; business hours only limit handover and return (C94).
   async confirmBooking(customerId: number, dto: ConfirmBookingDto) {
-    this.config.assertBusinessHours();
+    const [protectionPercent, technicianRate] = await Promise.all([
+      dto.withProtection ? this.config.setting(SettingKey.PROTECTION_FEE_PERCENT) : 0,
+      dto.withTechnician ? this.config.setting(SettingKey.TECHNICIAN_COMMISSION_PERCENT) : 0,
+    ]);
 
-    const protectionPercent = dto.withProtection
-      ? await this.config.setting(SettingKey.PROTECTION_FEE_PERCENT)
-      : 0;
-
-    const bookingId = await serializableTransaction(this.prisma, async (tx) => {
+    const result = await serializableTransaction(this.prisma, async (tx) => {
       // An expired hold does not block confirmation; availability is re-checked below.
       const cart = await tx.booking.findFirst({
         where: { customerId, status: BookingStatus.INCART },
@@ -176,7 +180,12 @@ export class CartService {
         throw new BadRequestException('السلة فارغة');
       }
 
-      const unitIds = await this.secureCartUnits(tx, cart);
+      // The cart changes are committed and the customer is asked to review them before confirming.
+      const { unitIds, notice } = await this.secureCart(tx, cart);
+      if (notice) return { notice };
+
+      const technicianFee = dto.withTechnician ? this.technicianFeeFor(cart.bookingItems) : null;
+
       await this.rentUnits(tx, unitIds);
       const rentalTotal = await this.priceCart(tx, cart, dto, protectionPercent);
 
@@ -193,24 +202,60 @@ export class CartService {
         },
       });
 
-      return cart.id;
+      // C87, C100: hidden from technicians until the customer's cancel window has passed.
+      if (technicianFee !== null) {
+        await tx.technicianAssignment.create({
+          data: {
+            bookingId: cart.id,
+            technicianFee,
+            commissionRateAtBooking: technicianRate,
+          },
+        });
+      }
+
+      return { bookingId: cart.id };
     });
 
+    if ('notice' in result) {
+      throw new ConflictException({ ...result.notice, cart: await this.getCart(customerId) });
+    }
+
     return this.prisma.booking.findUnique({
-      where: { id: bookingId },
+      where: { id: result.bookingId },
       select: bookingDetailSelect,
     });
   }
 
-  // Re-checks every cart unit. A unit is still ours if it is AVAILABLE and not held by another
-  // cart whose hold is active. A taken unit is swapped for a free unit of the same tool
-  // (company units only for package lines). Returns the final unit ids to rent.
-  private async secureCartUnits(tx: Tx, cart: ConfirmCart) {
-    const unitIds = cart.bookingItems.map((i) => i.toolUnitId!);
+  // C87: once per distinct tool (a tool in a package and as a single line counts once).
+  // A tool without a technician fee blocks the request.
+  private technicianFeeFor(items: ConfirmCart['bookingItems']) {
+    const { fee, unsupported } = toolsFee(
+      distinctTools(items.map((i) => ({ id: i.toolId, ...i.tool }))),
+    );
 
+    if (unsupported.length > 0) {
+      throw new BadRequestException({
+        message: 'لا يمكن طلب فني لأن بعض الأدوات لا تدعم خدمة الفني',
+        unsupportedTools: unsupported,
+      });
+    }
+
+    return fee;
+  }
+
+  // Re-checks every cart line before renting (C82, C95, C14):
+  // - a deactivated tool is removed from the cart;
+  // - a copy that is no longer AVAILABLE, or is held by another active cart, is swapped for a free copy
+  //   of the same tool (company copies only for package lines);
+  // - a package that lost a tool or a company copy is split into single tools at their normal prices.
+  // Returns a notice when the cart had to change, so the customer reviews it before confirming.
+  private async secureCart(
+    tx: Tx,
+    cart: ConfirmCart,
+  ): Promise<{ unitIds: number[]; notice: CartChangedNotice | null }> {
     const freeUnits = await tx.toolUnit.findMany({
       where: {
-        id: { in: unitIds },
+        id: { in: cart.bookingItems.map((i) => i.toolUnitId!) },
         status: ToolUnitStatus.AVAILABLE,
         bookingItems: {
           none: {
@@ -226,44 +271,96 @@ export class CartService {
     });
 
     const freeIds = new Set(freeUnits.map((u) => u.id));
-    const finalIds: number[] = [];
-    const unavailable = new Map<number, UnavailableTool>();
+    const unitIds: number[] = [];
+    const removed = new Map<number, UnavailableTool>();
+    const splitPackageIds = new Set<number>();
 
-    for (const item of cart.bookingItems) {
-      if (freeIds.has(item.toolUnitId!)) {
-        finalIds.push(item.toolUnitId!);
-        continue;
-      }
-
-      const [replacementId] = await this.pickUnits(tx, cart.id, item.toolId, 1, item.packageId !== null);
-
-      if (replacementId) {
-        await tx.bookingItem.update({
-          where: { id: item.id },
-          data: { toolUnitId: replacementId },
-        });
-        finalIds.push(replacementId);
-        continue;
-      }
-
-      const entry = unavailable.get(item.toolId) ?? {
+    const removeLine = async (item: ConfirmCart['bookingItems'][number]) => {
+      await tx.bookingItem.delete({ where: { id: item.id } });
+      const entry = removed.get(item.toolId) ?? {
         toolId: item.toolId,
         name: item.tool.name,
         unavailableCount: 0,
       };
       entry.unavailableCount += 1;
-      unavailable.set(item.toolId, entry);
+      removed.set(item.toolId, entry);
+    };
+
+    const useUnit = async (item: ConfirmCart['bookingItems'][number], unitId: number) => {
+      if (unitId !== item.toolUnitId) {
+        await tx.bookingItem.update({ where: { id: item.id }, data: { toolUnitId: unitId } });
+      }
+      unitIds.push(unitId);
+    };
+
+    for (const item of cart.bookingItems) {
+      if (!item.tool.isActive) {
+        if (item.packageId) splitPackageIds.add(item.packageId);
+        await removeLine(item);
+        continue;
+      }
+
+      if (freeIds.has(item.toolUnitId!)) {
+        unitIds.push(item.toolUnitId!);
+        continue;
+      }
+
+      const isPackageLine = item.packageId !== null;
+      const [replacementId] = await this.pickUnits(tx, cart.id, item.toolId, 1, isPackageLine);
+      if (replacementId) {
+        await useUnit(item, replacementId);
+        continue;
+      }
+
+      if (isPackageLine) {
+        // No company copy left: the package is split, and as a single line any copy will do.
+        splitPackageIds.add(item.packageId!);
+        const [anyUnitId] = await this.pickUnits(tx, cart.id, item.toolId, 1, false);
+        if (anyUnitId) {
+          await useUnit(item, anyUnitId);
+          continue;
+        }
+      }
+
+      await removeLine(item);
     }
 
-    if (unavailable.size > 0) {
-      throw new BadRequestException({
-        message:
-          'عذراً، تم حجز بعض الأدوات التي اخترتها من قِبل مستخدم آخر بعد انتهاء مهلة الحجز المؤقت. يرجى مراجعة السلة وتحديث اختياراتك.',
-        unavailableTools: [...unavailable.values()],
+    const splitPackages = cart.bookingPackages
+      .filter((bp) => splitPackageIds.has(bp.package.id))
+      .map((bp) => ({ packageId: bp.package.id, name: bp.package.name }));
+
+    for (const { packageId } of splitPackages) {
+      await tx.bookingPackage.deleteMany({ where: { bookingId: cart.id, packageId } });
+      await tx.bookingItem.updateMany({
+        where: { bookingId: cart.id, packageId },
+        data: { packageId: null },
       });
     }
 
-    return finalIds;
+    if (removed.size === 0 && splitPackages.length === 0) {
+      return { unitIds, notice: null };
+    }
+
+    const remaining = await tx.bookingItem.count({ where: { bookingId: cart.id } });
+    if (remaining === 0) {
+      await tx.booking.delete({ where: { id: cart.id } });
+    } else {
+      // A fresh hold, so the customer has time to review the changed cart.
+      await tx.booking.update({
+        where: { id: cart.id },
+        data: { expiresAt: this.config.cartExpiry() },
+      });
+    }
+
+    return {
+      unitIds,
+      notice: {
+        message:
+          'تغيّرت السلة قبل التأكيد: بعض الأدوات لم تعد متاحة أو أصبحت غير مفعّلة، وتم تفكيك الباقات الناقصة إلى أدوات منفردة بسعرها العادي. يرجى مراجعة السلة ثم التأكيد مجدداً.',
+        removedTools: [...removed.values()],
+        splitPackages,
+      },
+    };
   }
 
   private async rentUnits(tx: Tx, unitIds: number[]) {
@@ -599,23 +696,29 @@ export class CartService {
     const singleItems = cart.bookingItems.filter((i) => !i.packageId);
     const packages = cart.bookingPackages.map((bp) => bp.package);
 
+    // Cash totals are rounded the way the matching Payment row will be (C84).
     return {
       ...cart,
       hold: this.holdInfo(cart.expiresAt),
       summary: {
-        perHour: roundToNearestTen(
+        perHour:
           sumBy(singleItems, (i) => i.hourlyPriceAtBooking) + sumBy(packages, (p) => p.hourlyPrice),
-        ),
-        perDay: roundToNearestTen(
+        perDay:
           sumBy(singleItems, (i) => i.dailyPriceAtBooking) + sumBy(packages, (p) => p.dailyPrice),
-        ),
-        depositTotal: roundToNearestTen(sumBy(cart.bookingItems, (i) => i.depositAmountAtBooking)),
-        deliveryTotal: roundToNearestTen(
-          (cart.delivery?.deliveryAmount ?? 0) + (cart.delivery?.collectionAmount ?? 0),
-        ),
+        depositTotal: roundCash(sumBy(cart.bookingItems, (i) => i.depositAmountAtBooking)),
+        deliveryTotal:
+          roundCash(cart.delivery?.deliveryAmount ?? 0) +
+          roundCash(cart.delivery?.collectionAmount ?? 0),
         protectionPercent: await this.config.setting(SettingKey.PROTECTION_FEE_PERCENT),
+        technician: this.technicianPreview(cart),
       },
     };
+  }
+
+  // Shown before confirm (C87): what "add a technician" would cost, and whether it is possible.
+  private technicianPreview(cart: Cart): TechnicianPreview {
+    const { fee, unsupported } = toolsFee(distinctTools(cart.bookingItems.map((i) => i.tool)));
+    return { fee: roundCash(fee), available: unsupported.length === 0, unsupportedTools: unsupported };
   }
 
   private holdInfo(expiresAt: Date | null): CartHold {

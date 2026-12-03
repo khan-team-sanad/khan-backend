@@ -82,11 +82,6 @@ export class CreateToolDto {
   @IsBoolean()
   isActive?: boolean;
 
-  @Type(() => Number)
-  @IsInt()
-  @Min(1, { message: 'عدد النسخ المتاحة يجب أن يكون 1 على الأقل' })
-  availableUnits: number;
-
   @Transform(({ value }) => {
     let parsed = value;
     if (typeof value === 'string') {

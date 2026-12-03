@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { FilterToolDto } from './dto/filter-tool.dto.js';
 import { Prisma } from '../generated/prisma/client.js';
@@ -8,7 +9,10 @@ import { getToolsAvailability } from './tool-availability.js';
 // Public catalog (read-only). Admin logic lives in src/admin/tools.
 @Injectable()
 export class ToolService {
-  constructor(private readonly prisma: PrismaService) { }
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService,
+  ) { }
 
   // GET /tools
   async findAll(q: FilterToolDto) {
@@ -61,6 +65,11 @@ export class ToolService {
     }
 
     const availability = await getToolsAvailability(this.prisma, [tool.id]);
-    return { ...tool, ...availability.get(tool.id)! };
+    return {
+      ...tool,
+      ...availability.get(tool.id)!,
+      // C7: technical advice happens off the platform, on the company's approved technician number.
+      consultationPhone: this.config.get<string>('TECHNICAL_CONSULTATION_PHONE') ?? null,
+    };
   }
 }

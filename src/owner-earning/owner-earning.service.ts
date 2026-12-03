@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable } from '@nestjs/comm
 import { PrismaService } from '../prisma/prisma.service.js';
 import { EarningStatus, PaymentType, Prisma } from '../generated/prisma/client.js';
 import { PaymentService } from '../payment/payment.service.js';
-import { roundToNearestTen, sumBy } from '../booking/booking.pricing.js';
+import { roundCash, sumBy } from '../booking/booking.pricing.js';
 
 import { FilterMyEarningsDto } from './dto/filter-my-earnings.dto.js';
 import { FilterEarningsAdminDto } from './dto/filter-earnings-admin.dto.js';
@@ -34,7 +34,7 @@ export class OwnerEarningService {
         return {
           ownerId: i.toolUnit!.ownerId!,
           bookingItemId: i.id,
-          amount: Math.round((i.priceAtBooking * rate) / 100), // exact; rounding happens on the payout (C33)
+          amount: Math.round((i.priceAtBooking * rate) / 100), // exact; rounding happens on the payout (C84)
           commissionRateAtBooking: rate,
           status: EarningStatus.PENDING,
         };
@@ -176,7 +176,7 @@ export class OwnerEarningService {
         ownerId: dto.ownerId,
         earningsPaid: count,
         earningsTotal: total,
-        paidAmount: roundToNearestTen(total), // the cash handed over, rounded once (C33)
+        paidAmount: roundCash(total), // the cash handed over, rounded once (C84)
       };
     });
   }

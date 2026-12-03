@@ -2,5 +2,5 @@ import { OmitType, PartialType } from '@nestjs/mapped-types';
 import { CreateToolDto } from './create-tool.dto.js';
 
 export class UpdateToolDto extends PartialType(
-  OmitType(CreateToolDto, ['availableUnits', 'units'] as const),
+  OmitType(CreateToolDto, ['units'] as const),
 ) {}

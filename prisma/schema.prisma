@@ -54,6 +54,7 @@ enum ReturnMethod {
 enum CancelReason {
   CUSTOMER_REQUEST
   NO_SHOW
+  TOOL_UNAVAILABLE
   DELIVERY_NOT_POSSIBLE
 }
 
@@ -155,7 +156,6 @@ model Tool {
   technicianFee  Int      @default(0)
   safetyVideoUrl String?
   isActive       Boolean  @default(true)
-  availableUnits Int      @default(1)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 

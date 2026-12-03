@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { PaymentType, Prisma } from '../generated/prisma/client.js';
-import { roundToNearestTen, sumBy } from '../booking/booking.pricing.js';
+import { roundCash, sumBy } from '../booking/booking.pricing.js';
 import { paymentSelect } from './payment.select.js';
 import { FilterPaymentsDto } from './dto/filter-payments.dto.js';
 import { PaymentsSummaryDto } from './dto/payments-summary.dto.js';
@@ -32,14 +32,14 @@ export class PaymentService {
     rows: PaymentRow[],
   ) {
     const data = rows
-      .filter((r) => r.amount > 0)
       .map((r) => ({
         bookingId,
         recipientUserId: r.recipientUserId ?? null,
         type: r.type,
-        amount: roundToNearestTen(r.amount), // C33: rounded once, on the cash movement
+        amount: roundCash(r.amount), // C84: each row rounded on its own to the nearest 5
         createdByAdminId: adminId,
-      }));
+      }))
+      .filter((r) => r.amount > 0);
 
     if (!data.length) return;
 
@@ -59,6 +59,13 @@ export class PaymentService {
     );
     if (refund === 0 || bookingId === null) return;
 
+    if (refund > (await this.refundableDeposit(tx, bookingId))) {
+      throw new BadRequestException('مبلغ الاسترداد يتجاوز الوديعة المحصّلة');
+    }
+  }
+
+  // Deposit cash collected for a booking that has not been handed back yet.
+  async refundableDeposit(tx: Prisma.TransactionClient, bookingId: number) {
     const sums = await tx.payment.groupBy({
       by: ['type'],
       where: { bookingId, type: { in: [PaymentType.DEPOSIT, PaymentType.DEPOSIT_REFUND] } },
@@ -66,9 +73,7 @@ export class PaymentService {
     });
     const sumOf = (type: PaymentType) => sums.find((s) => s.type === type)?._sum.amount ?? 0;
 
-    if (refund + sumOf(PaymentType.DEPOSIT_REFUND) > sumOf(PaymentType.DEPOSIT)) {
-      throw new BadRequestException('مبلغ الاسترداد يتجاوز الوديعة المحصّلة');
-    }
+    return sumOf(PaymentType.DEPOSIT) - sumOf(PaymentType.DEPOSIT_REFUND);
   }
 
   async findAll(q: FilterPaymentsDto) {

@@ -43,12 +43,6 @@ export class AdminToolsService {
   }
 
   private async validateCreate(d: CreateToolDto) {
-    if (d.units.length !== d.availableUnits) {
-      throw new BadRequestException(
-        `عدد النسخ المدخلة (${d.units.length}) لا يطابق عدد النسخ المتاحة المحدد (${d.availableUnits})`,
-      );
-    }
-
     const category = await this.prisma.category.findUnique({
       where: { id: d.categoryId },
     });

@@ -1,11 +1,14 @@
 // owner-earning.controller.ts  (the owner's own page)
-import { Controller, Get, Query } from '@nestjs/common';
+import { Controller, Get, Query, UseGuards } from '@nestjs/common';
 import { OwnerEarningService } from './owner-earning.service.js';
 import { FilterMyEarningsDto } from './dto/filter-my-earnings.dto.js';
 import { Roles } from '../common/decoraters/roles.decorater.js';
 import { EnumRoles } from '../common/enums/enum_Roles.js';
 import { CurrentUser } from '../common/decoraters/user.decorater.js';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
+import { RolesGuard } from '../common/guards/guards.roles.js';
 
+@UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(EnumRoles.OWNER)
 @Controller('owner-earnings')
 export class OwnerEarningController {

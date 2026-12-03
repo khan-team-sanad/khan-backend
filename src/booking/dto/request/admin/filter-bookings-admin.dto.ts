@@ -1,6 +1,9 @@
-import { Type } from 'class-transformer';
-import { IsEnum, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
-import { BookingStatus } from '../../../../generated/prisma/client.js';
+import { Transform, Type } from 'class-transformer';
+import { IsBoolean, IsDate, IsEnum, IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+import { BookingStatus, DeliveryMethod } from '../../../../generated/prisma/client.js';
+
+// Carts (INCART) are never listed to the admin.
+const LISTED_STATUSES = Object.values(BookingStatus).filter((s) => s !== BookingStatus.INCART);
 
 export class FilterBookingsAdminDto {
   @IsOptional()
@@ -17,11 +20,39 @@ export class FilterBookingsAdminDto {
   limit?: number = 10;
 
   @IsOptional()
-  @IsEnum(BookingStatus)
+  @IsIn(LISTED_STATUSES, { message: 'حالة الحجز غير صالحة' })
   status?: BookingStatus;
+
+  @IsOptional()
+  @IsEnum(DeliveryMethod, { message: 'طريقة الاستلام غير صالحة' })
+  deliveryMethod?: DeliveryMethod;
 
   // Booking code, or the customer's name or phone
   @IsOptional()
   @IsString()
   search?: string;
+
+  // ACTIVE bookings past their end time: the admin calls these customers (C29).
+  @IsOptional()
+  @Transform(({ value }) => value === 'true' || value === true)
+  @IsBoolean()
+  overdue?: boolean;
+
+  // ACTIVE bookings ending within this many minutes: reminder calls before the end (C29).
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  endingWithinMinutes?: number;
+
+  // Range on the confirmation date.
+  @IsOptional()
+  @Type(() => Date)
+  @IsDate()
+  from?: Date;
+
+  @IsOptional()
+  @Type(() => Date)
+  @IsDate()
+  to?: Date;
 }

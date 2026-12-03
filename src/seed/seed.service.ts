@@ -31,9 +31,12 @@ export class SeedService implements OnModuleInit {
       { key: SettingKey.TECHNICIAN_COMMISSION_PERCENT, value: 80 },
       { key: SettingKey.PRICE_PER_KM, value: 1000 },
       { key: SettingKey.MINIMUM_DELIVERY_FEE, value: 5000 },
-      { key: SettingKey.GRACE_PERIOD_MINUTES, value: 15 },
-      { key: SettingKey.MINOR_DAMAGE_PERCENT, value: 25 },
     ];
+
+    // The grace period now lives in env (C31) and partial minor-damage charges no longer exist (C23).
+    await this.prisma.setting.deleteMany({
+      where: { key: { in: ['GRACE_PERIOD_MINUTES', 'MINOR_DAMAGE_PERCENT'] } },
+    });
 
     for (const setting of defaultSettings) {
       await this.prisma.setting.upsert({
@@ -124,7 +127,6 @@ export class SeedService implements OnModuleInit {
         dailyPrice: 25000,
         depositAmount: 50000,
         technicianFee: 10000,
-        availableUnits: 1,
         isActive: true,
         units: {
           create: [
@@ -154,7 +156,6 @@ export class SeedService implements OnModuleInit {
         dailyPrice: 30000,
         depositAmount: 60000,
         technicianFee: 12000,
-        availableUnits: 1,
         isActive: true,
         units: {
           create: [

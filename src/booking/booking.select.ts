@@ -35,7 +35,7 @@ export const cartSelect = {
       hourlyPriceAtBooking: true,
       dailyPriceAtBooking: true,
       depositAmountAtBooking: true,
-      tool: { select: toolBriefSelect },
+      tool: { select: { ...toolBriefSelect, technicianFee: true } },
     },
     orderBy: { id: 'asc' },
   },
@@ -75,11 +75,19 @@ export const bookingDetailSelect = {
       priceAtBooking: true,
       depositAmountAtBooking: true,
       protectionFeeAtBooking: true,
+      lateFee: true,
       damageLevel: true,
       actualReturnTime: true,
       tool: { select: toolBriefSelect },
     },
     orderBy: { id: 'asc' },
+  },
+  technicianAssignment: {
+    select: {
+      status: true,
+      technicianFee: true,
+      technician: { select: { firstName: true, lastName: true, phone: true } },
+    },
   },
 } satisfies Prisma.BookingSelect;
 
@@ -93,7 +101,19 @@ export const adminBookingDetailSelect = {
   ...bookingDetailSelect,
   customer: { select: { id: true, firstName: true, lastName: true, phone: true } },
   delivery: { select: { ...deliverySelect, driverName: true, driverPhone: true } },
-  technicianAssignment: { select: { status: true, technicianFee: true } },
+  cancelledByUser: { select: { id: true, firstName: true, lastName: true, role: true } },
+  technicianAssignment: {
+    select: {
+      id: true,
+      status: true,
+      technicianFee: true,
+      commissionRateAtBooking: true,
+      acceptedAt: true,
+      completedAt: true,
+      paidAt: true,
+      technician: { select: { id: true, firstName: true, lastName: true, phone: true } },
+    },
+  },
   payments: {
     select: { id: true, type: true, amount: true, createdAt: true },
     orderBy: { id: 'asc' },
@@ -105,6 +125,7 @@ export const adminBookingDetailSelect = {
       priceAtBooking: true,
       depositAmountAtBooking: true,
       protectionFeeAtBooking: true,
+      lateFee: true,
       damageLevel: true,
       actualReturnTime: true,
       tool: { select: toolBriefSelect },
@@ -112,6 +133,7 @@ export const adminBookingDetailSelect = {
         select: {
           id: true,
           code: true,
+          status: true,
           owner: { select: { id: true, firstName: true, lastName: true, phone: true } },
         },
       },

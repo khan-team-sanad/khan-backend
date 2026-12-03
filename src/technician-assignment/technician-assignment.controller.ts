@@ -1,34 +1,55 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete } from '@nestjs/common';
+import { Controller, Get, Param, ParseIntPipe, Patch, Query, UseGuards } from '@nestjs/common';
 import { TechnicianAssignmentService } from './technician-assignment.service.js';
-import { CreateTechnicianAssignmentDto } from './dto/create-technician-assignment.dto.js';
-import { UpdateTechnicianAssignmentDto } from './dto/update-technician-assignment.dto.js';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
+import { RolesGuard } from '../common/guards/guards.roles.js';
+import { Roles } from '../common/decoraters/roles.decorater.js';
+import { EnumRoles } from '../common/enums/enum_Roles.js';
+import { CurrentUser } from '../common/decoraters/user.decorater.js';
+import { FilterMyJobsDto, FilterOpenRequestsDto } from './dto/filter-technician-requests.dto.js';
 
-@Controller('technician-assignment')
+// The technician's own pages (spec 4.2).
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(EnumRoles.TECHNICIAN)
+@Controller('technician-requests')
 export class TechnicianAssignmentController {
-  constructor(private readonly technicianAssignmentService: TechnicianAssignmentService) {}
+  constructor(private readonly service: TechnicianAssignmentService) {}
 
-  @Post()
-  create(@Body() createTechnicianAssignmentDto: CreateTechnicianAssignmentDto) {
-    return this.technicianAssignmentService.create(createTechnicianAssignmentDto);
+  @Get('open')
+  getOpenRequests(@CurrentUser('id') technicianId: number, @Query() query: FilterOpenRequestsDto) {
+    return this.service.getOpenRequests(technicianId, query);
   }
 
-  @Get()
-  findAll() {
-    return this.technicianAssignmentService.findAll();
+  @Get('my')
+  getMyJobs(@CurrentUser('id') technicianId: number, @Query() query: FilterMyJobsDto) {
+    return this.service.getMyJobs(technicianId, query);
   }
 
-  @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.technicianAssignmentService.findOne(+id);
+  @Get('my/summary')
+  getMySummary(@CurrentUser('id') technicianId: number) {
+    return this.service.getMySummary(technicianId);
   }
 
-  @Patch(':id')
-  update(@Param('id') id: string, @Body() updateTechnicianAssignmentDto: UpdateTechnicianAssignmentDto) {
-    return this.technicianAssignmentService.update(+id, updateTechnicianAssignmentDto);
+  @Get('my/payouts')
+  getMyPayouts(
+    @CurrentUser('id') technicianId: number,
+    @Query('page') page?: number,
+    @Query('limit') limit?: number,
+  ) {
+    return this.service.getMyPayouts(technicianId, page && +page, limit && +limit);
   }
 
-  @Delete(':id')
-  remove(@Param('id') id: string) {
-    return this.technicianAssignmentService.remove(+id);
+  @Get('my/:id')
+  getMyJob(@CurrentUser('id') technicianId: number, @Param('id', ParseIntPipe) id: number) {
+    return this.service.getMyJob(technicianId, id);
+  }
+
+  @Patch(':id/accept')
+  accept(@CurrentUser('id') technicianId: number, @Param('id', ParseIntPipe) id: number) {
+    return this.service.accept(technicianId, id);
+  }
+
+  @Patch(':id/complete')
+  complete(@CurrentUser('id') technicianId: number, @Param('id', ParseIntPipe) id: number) {
+    return this.service.complete(technicianId, id);
   }
 }

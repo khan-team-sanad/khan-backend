@@ -5,9 +5,10 @@ export interface GeoPoint {
   lng: number;
 }
 
-// SYP has no coins below 10, so every amount shown to the customer is rounded to the nearest 10.
-export function roundToNearestTen(amount: number) {
-  return Math.round(amount / 10) * 10;
+// The smallest note is 5 lira (C32). Only cash movements (Payment rows) are rounded, each one on its
+// own (27 → 25, 252 → 250); booking lines keep their exact values (C84).
+export function roundCash(amount: number) {
+  return Math.round(amount / 5) * 5;
 }
 
 export function unitPrice(
@@ -17,28 +18,27 @@ export function unitPrice(
   return rentalType === RentalType.HOURLY ? prices.hourlyPrice : prices.dailyPrice;
 }
 
-// Final rent of one line or package: rate × duration, rounded to 10.
+// Rent of one line or package: rate × number of units, no cap (C78).
 export function rentalPrice(
   rentalType: RentalType,
   prices: { hourlyPrice: number; dailyPrice: number },
   duration: number,
 ) {
-  return roundToNearestTen(unitPrice(rentalType, prices) * duration);
+  return unitPrice(rentalType, prices) * duration;
 }
 
 export function sumBy<T>(list: T[], pick: (item: T) => number) {
   return list.reduce((sum, item) => sum + pick(item), 0);
 }
 
-// Percentage of a money amount, rounded to 10 (used for the protection fee).
+// Percentage of a money amount, kept as a whole number (used for the protection fee).
 export function percentOf(amount: number, percent: number) {
-  return roundToNearestTen((amount * percent) / 100);
+  return Math.round((amount * percent) / 100);
 }
 
-// Splits a total (a multiple of 10) into `parts` multiples of 10 that add up exactly to total;
-// the leftover tens go to the first share.
+// Splits a total into `parts` whole numbers that add up exactly to total; the remainder goes to the first share.
 export function splitEvenly(total: number, parts: number): number[] {
-  const base = Math.floor(total / 10 / parts) * 10;
+  const base = Math.floor(total / parts);
   const shares = Array<number>(parts).fill(base);
   shares[0] += total - base * parts;
   return shares;
@@ -54,24 +54,24 @@ export function haversineKm(a: GeoPoint, b: GeoPoint) {
   return 2 * 6371 * Math.asin(Math.sqrt(h));
 }
 
+// max(minimumDeliveryFee, km × pricePerKm) on the straight-line distance (C47).
 export function tripFee(km: number, pricePerKm: number, minimumFee: number) {
-  return roundToNearestTen(Math.max(minimumFee, km * pricePerKm));
+  return Math.round(Math.max(minimumFee, km * pricePerKm));
 }
 
 const HOUR = 3_600_000;
-const LATE_GRACE_MINUTES = 15;
 
-// No fee within the 15-minute grace period; after it, every started hour counts
-// (from the original end time) at dailyPrice / 24.
-export function lateFeeFor(endTime: Date, returnTime: Date, dailyPrice: number) {
+// No fee within the grace period; after it, every started hour counts
+// (from the original end time) at dailyPrice / 24 (C30, C31, C35).
+export function lateFeeFor(endTime: Date, returnTime: Date, dailyPrice: number, graceMinutes: number) {
   const lateMs = returnTime.getTime() - endTime.getTime();
-  if (lateMs <= LATE_GRACE_MINUTES * 60_000) return { lateHours: 0, lateFee: 0 };
+  if (lateMs <= graceMinutes * 60_000) return { lateHours: 0, lateFee: 0 };
 
   const lateHours = Math.ceil(lateMs / HOUR);
-  return { lateHours, lateFee: roundToNearestTen((lateHours * dailyPrice) / 24) };
+  return { lateHours, lateFee: Math.round((lateHours * dailyPrice) / 24) };
 }
 
-// The deposit is kept on major damage, or on minor damage when no protection was paid.
+// The deposit is kept on major damage, or on minor damage when no protection was paid (C13, C23).
 export function isDepositKept(damageLevel: DamageLevel, protectionFee: number) {
   return (
     damageLevel === DamageLevel.MAJOR || (damageLevel === DamageLevel.MINOR && protectionFee === 0)

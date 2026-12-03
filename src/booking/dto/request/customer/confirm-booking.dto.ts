@@ -14,4 +14,9 @@ export class ConfirmBookingDto {
   @IsOptional()
   @IsBoolean({ message: 'حقل الحماية يجب أن يكون قيمة منطقية' })
   withProtection?: boolean = false;
+
+  // "Add a technician" (C87): the fee is the sum of Tool.technicianFee of the distinct tools.
+  @IsOptional()
+  @IsBoolean({ message: 'حقل طلب الفني يجب أن يكون قيمة منطقية' })
+  withTechnician?: boolean = false;
 }
