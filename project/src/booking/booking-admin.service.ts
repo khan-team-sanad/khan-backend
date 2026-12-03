@@ -1,0 +1,597 @@
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import * as fs from 'fs';
+import { PrismaService } from '../prisma/prisma.service.js';
+import {
+  BookingStatus,
+  CancelReason,
+  DamageLevel,
+  DeliveryMethod,
+  PaymentType,
+  Prisma,
+  ReturnMethod,
+  TechnicianAssignmentStatus,
+  ToolUnitStatus,
+} from '../generated/prisma/client.js';
+import { BookingConfigService } from './booking-config.service.js';
+import { PaymentService } from '../payment/payment.service.js';
+import { OwnerEarningService } from '../owner-earning/owner-earning.service.js';
+import { serializableTransaction } from '../common/utils/serializable-transaction.js';
+import { isDepositKept, lateFeeFor, rentalEndTime, roundCash, sumBy } from './booking.pricing.js';
+import { adminBookingDetailSelect, adminBookingListSelect } from './booking.select.js';
+import { SetDriverDto } from './dto/request/admin/set-driver.dto.js';
+import { FilterBookingsAdminDto } from './dto/request/admin/filter-bookings-admin.dto.js';
+import { HandoverBookingDto } from './dto/request/admin/handover-booking.dto.js';
+import { MarkItemLostDto, ReturnBookingItemDto } from './dto/request/admin/return-booking.dto.js';
+import { AdminCancelBookingDto } from './dto/request/admin/admin-cancel-booking.dto.js';
+import { SwapUnitDto } from './dto/request/admin/swap-unit.dto.js';
+
+export const INSPECTIONS_FOLDER = 'inspections';
+
+const MINUTE = 60_000;
+
+// A technician request that still has to be paid for at handover.
+const LIVE_TECHNICIAN_STATUSES: TechnicianAssignmentStatus[] = [
+  TechnicianAssignmentStatus.OPEN,
+  TechnicianAssignmentStatus.ACCEPTED,
+];
+
+type BookingDetail = Prisma.BookingGetPayload<{ select: typeof adminBookingDetailSelect }>;
+
+@Injectable()
+export class BookingAdminService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: BookingConfigService,
+    private readonly payment: PaymentService,
+    private readonly ownerEarning: OwnerEarningService,
+  ) {}
+
+  // ───────────────────────── Queries ─────────────────────────
+
+  async getAllBookings(q: FilterBookingsAdminDto) {
+    const page = q.page ?? 1;
+    const limit = q.limit ?? 10;
+    const now = new Date();
+
+    const where: Prisma.BookingWhereInput = {
+      status: q.status ?? { not: BookingStatus.INCART },
+      ...(q.deliveryMethod && { deliveryMethod: q.deliveryMethod }),
+      ...((q.from || q.to) && { confirmedAt: { gte: q.from, lte: q.to } }),
+      ...(q.search && {
+        OR: [
+          { code: { contains: q.search, mode: 'insensitive' } },
+          { customer: { phone: { contains: q.search } } },
+          { customer: { firstName: { contains: q.search, mode: 'insensitive' } } },
+          { customer: { lastName: { contains: q.search, mode: 'insensitive' } } },
+        ],
+      }),
+    };
+
+    if (q.overdue) {
+      Object.assign(where, { status: BookingStatus.ACTIVE, endTime: { lt: now } });
+    } else if (q.endingWithinMinutes) {
+      Object.assign(where, {
+        status: BookingStatus.ACTIVE,
+        endTime: { gte: now, lte: new Date(now.getTime() + q.endingWithinMinutes * MINUTE) },
+      });
+    }
+
+    const [rows, total] = await Promise.all([
+      this.prisma.booking.findMany({
+        where,
+        select: adminBookingListSelect,
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.prisma.booking.count({ where }),
+    ]);
+
+    const noShows = await this.noShowCounts(rows.map((r) => r.customerId));
+
+    return {
+      items: rows.map((r) => ({
+        ...r,
+        isOverdue: this.isOverdue(r),
+        noShowCount: noShows.get(r.customerId) ?? 0,
+      })),
+      total,
+      totalPages: Math.ceil(total / limit),
+    };
+  }
+
+  async getBookingById(bookingId: number) {
+    const booking = await this.prisma.booking.findFirst({
+      where: { id: bookingId, status: { not: BookingStatus.INCART } },
+      select: adminBookingDetailSelect,
+    });
+    if (!booking) throw new NotFoundException('الحجز غير موجود');
+
+    const noShows = await this.noShowCounts([booking.customer.id]);
+
+    return {
+      ...booking,
+      isOverdue: this.isOverdue(booking),
+      noShowCount: noShows.get(booking.customer.id) ?? 0,
+      amountDueAtHandover: this.amountDueAtHandover(booking),
+    };
+  }
+
+  // ───────────────────────── Before handover ─────────────────────────
+
+  async setDriver(bookingId: number, dto: SetDriverDto) {
+    const booking = await this.prisma.booking.findUnique({
+      where: { id: bookingId },
+      select: { status: true, delivery: { select: { id: true } } },
+    });
+
+    if (!booking) throw new NotFoundException('الحجز غير موجود');
+    if (booking.status !== BookingStatus.CONFIRMED && booking.status !== BookingStatus.ACTIVE) {
+      throw new BadRequestException('لا يمكن تعيين سائق لهذا الحجز');
+    }
+    if (!booking.delivery) {
+      throw new BadRequestException('هذا الحجز لا يتضمن توصيلاً أو استلاماً عبر السائق');
+    }
+
+    // C58: the driver is plain text on the booking, not a user of the system.
+    await this.prisma.bookingDelivery.update({
+      where: { bookingId },
+      data: { driverName: dto.driverName, driverPhone: dto.driverPhone },
+    });
+
+    return this.getBookingById(bookingId);
+  }
+
+  // Replaces the planned copy before handover (C101). Handover can also swap inline.
+  async swapUnit(bookingId: number, itemId: number, dto: SwapUnitDto) {
+    await serializableTransaction(this.prisma, async (tx) => {
+      const item = await tx.bookingItem.findFirst({
+        where: { id: itemId, bookingId },
+        select: { toolId: true, toolUnitId: true, packageId: true, booking: { select: { status: true } } },
+      });
+
+      if (!item) throw new NotFoundException('العنصر غير موجود في هذا الحجز');
+      if (item.booking.status !== BookingStatus.CONFIRMED) {
+        throw new BadRequestException('يمكن تبديل النسخة فقط قبل التسليم');
+      }
+      if (item.toolUnitId === dto.toolUnitId) {
+        throw new BadRequestException('هذه النسخة مرتبطة بالعنصر مسبقاً');
+      }
+
+      await this.swapItemUnit(tx, { id: itemId, ...item }, dto.toolUnitId);
+    });
+
+    return this.getBookingById(bookingId);
+  }
+
+  // ───────────────────────── Handover ─────────────────────────
+
+  // One photo per line (C69). Starts the rental clock (C99), records the cash collected (C3, C84)
+  // and the owners' earnings for the copies really handed over (C76).
+  async handoverBooking(
+    adminId: number,
+    bookingId: number,
+    dto: HandoverBookingDto,
+    files: Express.Multer.File[],
+  ) {
+    try {
+      this.config.assertBusinessHours();
+
+      const booking = await this.prisma.booking.findUnique({
+        where: { id: bookingId },
+        select: {
+          status: true,
+          rentalType: true,
+          duration: true,
+          rentalTotal: true,
+          delivery: { select: { deliveryAmount: true, collectionAmount: true } },
+          technicianAssignment: { select: { technicianFee: true, status: true } },
+          bookingItems: {
+            select: {
+              id: true,
+              toolId: true,
+              toolUnitId: true,
+              packageId: true,
+              depositAmountAtBooking: true,
+              protectionFeeAtBooking: true,
+            },
+            orderBy: { id: 'asc' },
+          },
+        },
+      });
+
+      if (!booking) throw new NotFoundException('الحجز غير موجود');
+      if (booking.status !== BookingStatus.CONFIRMED) {
+        throw new BadRequestException('يمكن تسليم الحجوزات المؤكدة فقط');
+      }
+
+      this.assertCoversAllItems(booking.bookingItems.map((i) => i.id), dto.items.map((i) => i.bookingItemId));
+      if (!files || files.length !== dto.items.length) {
+        throw new BadRequestException('يجب إرفاق صورة واحدة لكل عنصر وبنفس ترتيب items');
+      }
+
+      const now = new Date();
+      const endTime = rentalEndTime(now, booking.rentalType, booking.duration);
+      const lines = new Map(booking.bookingItems.map((i) => [i.id, i]));
+
+      await this.prisma.$transaction(async (tx) => {
+        const { count } = await tx.booking.updateMany({
+          where: { id: bookingId, status: BookingStatus.CONFIRMED },
+          data: { status: BookingStatus.ACTIVE, startTime: now, endTime },
+        });
+        if (count === 0) throw new ConflictException('تم تسليم هذا الحجز أو تغيّرت حالته');
+
+        const usedUnits = new Set<number>();
+        for (const [index, input] of dto.items.entries()) {
+          const item = lines.get(input.bookingItemId)!;
+          let unitId = item.toolUnitId!;
+
+          if (input.toolUnitId && input.toolUnitId !== unitId) {
+            await this.swapItemUnit(tx, item, input.toolUnitId);
+            unitId = input.toolUnitId;
+          }
+
+          if (usedUnits.has(unitId)) {
+            throw new BadRequestException('لا يمكن تسليم النسخة نفسها لسطرين');
+          }
+          usedUnits.add(unitId);
+
+          await tx.inspection.create({
+            data: {
+              bookingItemId: item.id,
+              handoverImageUrl: this.fileUrl(files[index]),
+              handoverNotes: input.notes ?? null,
+              handoverAdminId: adminId,
+              handoverAt: now,
+            },
+          });
+        }
+
+        // Read the lines after the swaps, so the earning goes to the copy really handed over.
+        const finalItems = await tx.bookingItem.findMany({
+          where: { bookingId },
+          select: {
+            id: true,
+            priceAtBooking: true,
+            toolUnit: { select: { ownerId: true, ownerCommissionRate: true } },
+          },
+        });
+        await this.ownerEarning.createForItems(tx, finalItems);
+
+        const technician = booking.technicianAssignment;
+        await this.payment.record(tx, bookingId, adminId, [
+          { type: PaymentType.RENT, amount: booking.rentalTotal },
+          { type: PaymentType.DEPOSIT, amount: sumBy(booking.bookingItems, (i) => i.depositAmountAtBooking) },
+          { type: PaymentType.PROTECTION_FEE, amount: sumBy(booking.bookingItems, (i) => i.protectionFeeAtBooking) },
+          { type: PaymentType.DELIVERY_FEE, amount: booking.delivery?.deliveryAmount ?? 0 },
+          { type: PaymentType.COLLECTION_FEE, amount: booking.delivery?.collectionAmount ?? 0 },
+          {
+            type: PaymentType.TECHNICIAN_FEE,
+            amount:
+              technician && LIVE_TECHNICIAN_STATUSES.includes(technician.status)
+                ? technician.technicianFee
+                : 0,
+          },
+        ]);
+      });
+    } catch (error) {
+      this.deleteFiles(files);
+      throw error;
+    }
+
+    return this.getBookingById(bookingId);
+  }
+
+  // ───────────────────────── Return ─────────────────────────
+
+  // Returns one copy (C69): late fee, deposit refund or keep, the copy back to AVAILABLE (C98).
+  // The booking becomes RETURNED when its last copy is closed.
+  async returnItem(
+    adminId: number,
+    bookingId: number,
+    itemId: number,
+    dto: ReturnBookingItemDto,
+    image: Express.Multer.File,
+  ) {
+    let result: { lateHours: number; lateFee: number; depositRefunded: number; depositKept: boolean };
+
+    try {
+      if (!image) throw new BadRequestException('صورة الإرجاع مطلوبة');
+
+      const item = await this.findOpenItem(bookingId, itemId);
+      const returnTime = this.resolveReturnTime(dto, item.booking);
+      this.config.assertBusinessHours(returnTime);
+
+      const { lateHours, lateFee } = lateFeeFor(
+        item.booking.endTime!,
+        returnTime,
+        item.dailyPriceAtBooking,
+        this.config.lateGraceMinutes,
+      );
+      const kept = isDepositKept(dto.damageLevel, item.protectionFeeAtBooking);
+
+      result = await this.prisma.$transaction(async (tx) => {
+        const { count } = await tx.bookingItem.updateMany({
+          where: { id: itemId, actualReturnTime: null },
+          data: { damageLevel: dto.damageLevel, actualReturnTime: returnTime, lateFee },
+        });
+        if (count === 0) throw new ConflictException('تم إرجاع هذا العنصر مسبقاً');
+
+        await tx.inspection.update({
+          where: { bookingItemId: itemId },
+          data: {
+            returnImageUrl: this.fileUrl(image),
+            returnNotes: dto.notes ?? null,
+            returnAdminId: adminId,
+            returnAt: new Date(),
+          },
+        });
+
+        // C83, C98: always back to AVAILABLE; the admin moves it to MAINTENANCE / LOST himself if needed.
+        await tx.toolUnit.updateMany({
+          where: { id: item.toolUnitId!, status: ToolUnitStatus.RENTED },
+          data: { status: ToolUnitStatus.AVAILABLE },
+        });
+
+        // Each refund is rounded on its own, so it is capped by what is left of the collected deposit.
+        const refund = kept
+          ? 0
+          : Math.min(roundCash(item.depositAmountAtBooking), await this.payment.refundableDeposit(tx, bookingId));
+
+        // C36: the late fee is paid in cash, never taken out of the deposit.
+        await this.payment.record(tx, bookingId, adminId, [
+          { type: PaymentType.LATE_FEE, amount: lateFee },
+          { type: PaymentType.DEPOSIT_REFUND, amount: refund },
+        ]);
+
+        await this.closeIfAllReturned(tx, bookingId);
+
+        return { lateHours, lateFee: roundCash(lateFee), depositRefunded: refund, depositKept: kept };
+      });
+    } catch (error) {
+      this.deleteFiles([image]);
+      throw error;
+    }
+
+    return { ...result, booking: await this.getBookingById(bookingId) };
+  }
+
+  // A copy that will never come back (C25, C26, C63): the deposit is kept as the maximum liability,
+  // the copy becomes LOST, and the case continues outside the system with the saved evidence.
+  async markItemLost(
+    adminId: number,
+    bookingId: number,
+    itemId: number,
+    dto: MarkItemLostDto,
+    image?: Express.Multer.File,
+  ) {
+    try {
+      const item = await this.findOpenItem(bookingId, itemId);
+      const now = new Date();
+
+      await this.prisma.$transaction(async (tx) => {
+        const { count } = await tx.bookingItem.updateMany({
+          where: { id: itemId, actualReturnTime: null },
+          data: { damageLevel: DamageLevel.MAJOR, actualReturnTime: now, lateFee: 0 },
+        });
+        if (count === 0) throw new ConflictException('تم إغلاق هذا العنصر مسبقاً');
+
+        await tx.inspection.update({
+          where: { bookingItemId: itemId },
+          data: {
+            returnImageUrl: image ? this.fileUrl(image) : null,
+            returnNotes: `LOST: ${dto.notes}`,
+            returnAdminId: adminId,
+            returnAt: now,
+          },
+        });
+
+        await tx.toolUnit.updateMany({
+          where: { id: item.toolUnitId!, status: ToolUnitStatus.RENTED },
+          data: { status: ToolUnitStatus.LOST },
+        });
+
+        await this.closeIfAllReturned(tx, bookingId);
+      });
+    } catch (error) {
+      this.deleteFiles([image]);
+      throw error;
+    }
+
+    return this.getBookingById(bookingId);
+  }
+
+  // ───────────────────────── Cancel / no-show ─────────────────────────
+
+  // C37, C40: the customer never came. Recorded as CANCELLED with reason NO_SHOW.
+  markNoShow(adminId: number, bookingId: number) {
+    return this.cancelByAdmin(adminId, bookingId, CancelReason.NO_SHOW);
+  }
+
+  async adminCancelBooking(adminId: number, bookingId: number, dto: AdminCancelBookingDto) {
+    if (dto.cancelReason === CancelReason.DELIVERY_NOT_POSSIBLE) {
+      const booking = await this.prisma.booking.findUnique({
+        where: { id: bookingId },
+        select: { deliveryMethod: true },
+      });
+      if (booking && booking.deliveryMethod !== DeliveryMethod.DELIVERY) {
+        throw new BadRequestException('الإلغاء لتعذّر التوصيل متاح فقط لحجوزات التوصيل');
+      }
+    }
+
+    return this.cancelByAdmin(adminId, bookingId, dto.cancelReason);
+  }
+
+  // ───────────────────────── Private helpers ─────────────────────────
+
+  // Only a CONFIRMED booking (before handover) can be cancelled. The copies go back to AVAILABLE
+  // at once (C40) and the technician request is closed in the same step (C42).
+  private async cancelByAdmin(adminId: number, bookingId: number, reason: CancelReason) {
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.booking.updateMany({
+        where: { id: bookingId, status: BookingStatus.CONFIRMED },
+        data: {
+          status: BookingStatus.CANCELLED,
+          cancelReason: reason,
+          cancelledAt: new Date(),
+          cancelledByUserId: adminId,
+        },
+      });
+      if (count === 0) throw new BadRequestException('يمكن إلغاء الحجز فقط قبل التسليم');
+
+      const items = await tx.bookingItem.findMany({
+        where: { bookingId },
+        select: { toolUnitId: true },
+      });
+
+      await tx.toolUnit.updateMany({
+        where: {
+          id: { in: items.map((i) => i.toolUnitId).filter((id): id is number => id !== null) },
+          status: ToolUnitStatus.RENTED,
+        },
+        data: { status: ToolUnitStatus.AVAILABLE },
+      });
+
+      await tx.technicianAssignment.updateMany({
+        where: { bookingId, status: { in: LIVE_TECHNICIAN_STATUSES } },
+        data: { status: TechnicianAssignmentStatus.CANCELLED },
+      });
+    });
+
+    return this.getBookingById(bookingId);
+  }
+
+  // The new copy must be free, of the same tool, and a company copy for package lines (C12, C101).
+  private async swapItemUnit(
+    tx: Prisma.TransactionClient,
+    item: { id: number; toolId: number; toolUnitId: number | null; packageId: number | null },
+    newUnitId: number,
+  ) {
+    const unit = await tx.toolUnit.findFirst({
+      where: {
+        id: newUnitId,
+        bookingItems: {
+          none: { booking: { status: BookingStatus.INCART, expiresAt: { gt: new Date() } } },
+        },
+      },
+      select: { toolId: true, ownerId: true },
+    });
+    if (!unit || unit.toolId !== item.toolId) {
+      throw new BadRequestException('النسخة المختارة غير متاحة أو لا تتبع الأداة نفسها');
+    }
+    if (item.packageId && unit.ownerId) {
+      throw new BadRequestException('سطور الباقات تُسلَّم بنسخ الشركة فقط');
+    }
+
+    const { count } = await tx.toolUnit.updateMany({
+      where: { id: newUnitId, status: ToolUnitStatus.AVAILABLE },
+      data: { status: ToolUnitStatus.RENTED },
+    });
+    if (count === 0) throw new ConflictException('النسخة المختارة غير متاحة');
+
+    await tx.toolUnit.updateMany({
+      where: { id: item.toolUnitId!, status: ToolUnitStatus.RENTED },
+      data: { status: ToolUnitStatus.AVAILABLE },
+    });
+    await tx.bookingItem.update({ where: { id: item.id }, data: { toolUnitId: newUnitId } });
+  }
+
+  // A line of an ACTIVE booking that was handed over and is not closed yet.
+  private async findOpenItem(bookingId: number, itemId: number) {
+    const item = await this.prisma.bookingItem.findFirst({
+      where: { id: itemId, bookingId },
+      select: {
+        toolUnitId: true,
+        dailyPriceAtBooking: true,
+        depositAmountAtBooking: true,
+        protectionFeeAtBooking: true,
+        actualReturnTime: true,
+        inspection: { select: { id: true } },
+        booking: { select: { status: true, startTime: true, endTime: true, returnMethod: true } },
+      },
+    });
+
+    if (!item) throw new NotFoundException('العنصر غير موجود في هذا الحجز');
+    if (item.booking.status !== BookingStatus.ACTIVE || !item.inspection) {
+      throw new BadRequestException('يمكن إرجاع عناصر الحجوزات المسلَّمة فقط');
+    }
+    if (item.actualReturnTime) throw new BadRequestException('تم إرجاع هذا العنصر مسبقاً');
+
+    return item;
+  }
+
+  private async closeIfAllReturned(tx: Prisma.TransactionClient, bookingId: number) {
+    const stillOut = await tx.bookingItem.count({ where: { bookingId, actualReturnTime: null } });
+    if (stillOut === 0) {
+      await tx.booking.updateMany({
+        where: { id: bookingId, status: BookingStatus.ACTIVE },
+        data: { status: BookingStatus.RETURNED },
+      });
+    }
+  }
+
+  // Self returns happen now. For COLLECTION the admin enters the driver's pickup time (C53).
+  private resolveReturnTime(
+    dto: ReturnBookingItemDto,
+    booking: { startTime: Date | null; returnMethod: ReturnMethod },
+  ) {
+    if (!dto.actualReturnTime) return new Date();
+
+    if (booking.returnMethod !== ReturnMethod.COLLECTION) {
+      throw new BadRequestException('يُحدَّد وقت الإرجاع يدوياً فقط عند الاستلام عبر السائق');
+    }
+    if (dto.actualReturnTime > new Date() || dto.actualReturnTime < booking.startTime!) {
+      throw new BadRequestException('وقت الإرجاع يجب أن يكون بين وقت التسليم والآن');
+    }
+
+    return dto.actualReturnTime;
+  }
+
+  // The request must list every line of the booking, once.
+  private assertCoversAllItems(expectedIds: number[], sentIds: number[]) {
+    const expected = new Set(expectedIds);
+    const valid =
+      sentIds.length === expected.size &&
+      new Set(sentIds).size === sentIds.length &&
+      sentIds.every((id) => expected.has(id));
+
+    if (!valid) throw new BadRequestException('يجب إرسال كل عناصر الحجز مرة واحدة فقط في items');
+  }
+
+  // C42: no-show history is calculated from the bookings, one query for many customers.
+  private async noShowCounts(customerIds: number[]) {
+    const counts = await this.prisma.booking.groupBy({
+      by: ['customerId'],
+      where: { customerId: { in: customerIds }, cancelReason: CancelReason.NO_SHOW },
+      _count: { _all: true },
+    });
+    return new Map(counts.map((c) => [c.customerId, c._count._all]));
+  }
+
+  private isOverdue(booking: { status: BookingStatus; endTime: Date | null }) {
+    return booking.status === BookingStatus.ACTIVE && !!booking.endTime && booking.endTime < new Date();
+  }
+
+  // What the customer pays at the counter, each movement rounded on its own like its Payment row.
+  private amountDueAtHandover(booking: BookingDetail) {
+    const technician = booking.technicianAssignment;
+    return [
+      booking.rentalTotal,
+      sumBy(booking.bookingItems, (i) => i.depositAmountAtBooking),
+      sumBy(booking.bookingItems, (i) => i.protectionFeeAtBooking),
+      booking.delivery?.deliveryAmount ?? 0,
+      booking.delivery?.collectionAmount ?? 0,
+      technician && LIVE_TECHNICIAN_STATUSES.includes(technician.status) ? technician.technicianFee : 0,
+    ].reduce((sum, amount) => sum + roundCash(amount), 0);
+  }
+
+  private fileUrl(file: Express.Multer.File) {
+    return `uploads/${INSPECTIONS_FOLDER}/${file.filename}`;
+  }
+
+  private deleteFiles(files?: (Express.Multer.File | undefined)[]) {
+    for (const file of files ?? []) {
+      if (file?.path && fs.existsSync(file.path)) fs.unlinkSync(file.path);
+    }
+  }
+}

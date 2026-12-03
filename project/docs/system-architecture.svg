@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600">
+  <defs>
+    <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#333"/>
+    </marker>
+  </defs>
+  <style>
+    .layer { fill: #f0f4f8; stroke: #2c3e50; stroke-width: 2; rx: 10; }
+    .service { fill: #e8f5e9; stroke: #2e7d32; stroke-width: 1.5; rx: 8; }
+    .db { fill: #fff3e0; stroke: #e65100; stroke-width: 1.5; rx: 8; }
+    .ext { fill: #fce4ec; stroke: #c2185b; stroke-width: 1.5; rx: 8; }
+    .text { font-family: system-ui, sans-serif; font-size: 12px; fill: #2c3e50; }
+    .title { font-size: 16px; font-weight: bold; }
+    .arrow { stroke: #333; stroke-width: 1.5; fill: none; marker-end: url(#arrowhead); }
+  </style>
+  
+  <!-- Title -->
+  <text x="400" y="30" class="text title" text-anchor="middle">Khan Platform - System Architecture</text>
+  
+  <!-- Client Layer -->
+  <rect x="50" y="50" width="700" height="80" class="layer"/>
+  <text x="400" y="75" class="text title" text-anchor="middle">Client Layer</text>
+  <rect x="100" y="70" width="160" height="40" class="service"/>
+  <text x="180" y="95" class="text" text-anchor="middle">Mobile App (React Native)</text>
+  <rect x="320" y="70" width="160" height="40" class="service"/>
+  <text x="400" y="95" class="text" text-anchor="middle">Web Admin (React)</text>
+  <rect x="540" y="70" width="160" height="40" class="service"/>
+  <text x="620" y="95" class="text" text-anchor="middle">Technician App</text>
+  
+  <!-- API Gateway -->
+  <rect x="300" y="160" width="200" height="60" class="service"/>
+  <text x="400" y="195" class="text title" text-anchor="middle">API Gateway (NestJS)</text>
+  <text x="400" y="215" class="text" text-anchor="middle">Port 3000 | JWT Auth | Rate Limiting</text>
+  
+  <!-- Service Layer -->
+  <rect x="50" y="260" width="700" height="180" class="layer"/>
+  <text x="400" y="285" class="text title" text-anchor="middle">Service Layer (Microservices-ready Modules)</text>
+  
+  <!-- Auth Module -->
+  <rect x="80" y="300" width="180" height="100" class="service"/>
+  <text x="170" y="325" class="text title" text-anchor="middle">Auth Module</text>
+  <text x="170" y="345" class="text" text-anchor="middle">Login, OTP, JWT</text>
+  <text x="170" y="365" class="text" text-anchor="middle">Refresh Tokens</text>
+  
+  <!-- Booking Module -->
+  <rect x="280" y="300" width="180" height="100" class="service"/>
+  <text x="370" y="325" class="text title" text-anchor="middle">Booking Module</text>
+  <text x="370" y="345" class="text" text-anchor="middle">Cart, Confirm,</text>
+  <text x="370" y="365" class="text" text-anchor="middle">Deliver, Return</text>
+  
+  <!-- Tool Module -->
+  <rect x="480" y="300" width="180" height="100" class="service"/>
+  <text x="570" y="325" class="text title" text-anchor="middle">Tool Module</text>
+  <text x="570" y="345" class="text" text-anchor="middle">Availability (C95)</text>
+  <text x="570" y="365" class="text" text-anchor="middle">Units, Categories</text>
+  
+  <!-- Payment Module -->
+  <rect x="80" y="420" width="180" height="80" class="service"/>
+  <text x="170" y="445" class="text title" text-anchor="middle">Payment Module</text>
+  <text x="170" y="465" class="text" text-anchor="middle">Wallets,</text>
+  <text x="170" y="485" class="text" text-anchor="middle">Transactions</text>
+  
+  <!-- Owner Earning Module -->
+  <rect x="280" y="420" width="180" height="80" class="service"/>
+  <text x="370" y="445" class="text title" text-anchor="middle">Owner Earning</text>
+  <text x="370" y="465" class="text" text-anchor="middle">Payouts (C59)</text>
+  <text x="370" y="485" class="text" text-anchor="middle">Commission</text>
+  
+  <!-- Tech Assignment Module -->
+  <rect x="480" y="420" width="180" height="80" class="service"/>
+  <text x="570" y="445" class="text title" text-anchor="middle">Tech Assignment</text>
+  <text x="570" y="465" class="text" text-anchor="middle">Open Requests</text>
+  <text x="570" y="485" class="text" text-anchor="middle">Accept/Complete</text>
+  
+  <!-- Data Layer -->
+  <rect x="50" y="530" width="700" height="60" class="layer"/>
+  <text x="400" y="555" class="text title" text-anchor="middle">Data Layer</text>
+  <rect x="150" y="540" width="150" height="35" class="db"/>
+  <text x="225" y="560" class="text" text-anchor="middle">PostgreSQL</text>
+  <text x="225" y="575" class="text" text-anchor="middle">(Prisma ORM)</text>
+  <rect x="330" y="540" width="150" height="35" class="db"/>
+  <text x="405" y="560" class="text" text-anchor="middle">Redis Cache</text>
+  <text x="405" y="575" class="text" text-anchor="middle">Sessions, Rate Limit</text>
+  <rect x="510" y="540" width="150" height="35" class="ext"/>
+  <text x="585" y="560" class="text" text-anchor="middle">File Storage</text>
+  <text x="585" y="575" class="text" text-anchor="middle">(Local/S3)</text>
+  
+  <!-- Arrows -->
+  <path d="M400 130 L400 160" class="arrow"/>
+  <path d="M400 220 L400 260" class="arrow"/>
+  <path d="M170 400 L170 420" class="arrow"/>
+  <path d="M370 400 L370 420" class="arrow"/>
+  <path d="M570 400 L570 420" class="arrow"/>
+  <path d="M225 530 L225 540" class="arrow"/>
+  <path d="M405 530 L405 540" class="arrow"/>
+  <path d="M585 530 L585 540" class="arrow"/>
+  
+  <!-- External Services -->
+  <rect x="680" y="300" width="80" height="120" class="ext"/>
+  <text x="720" y="325" class="text title" text-anchor="middle">External</text>
+  <text x="720" y="350" class="text" text-anchor="middle">OTP SMS</text>
+  <text x="720" y="370" class="text" text-anchor="middle">Payment GW</text>
+  <text x="720" y="390" class="text" text-anchor="middle">Maps API</text>
+</svg>
