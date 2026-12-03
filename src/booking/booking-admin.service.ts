@@ -21,6 +21,7 @@ import { SetDriverDto } from './dto/request/admin/set-driver.dto.js';
 import { FilterBookingsAdminDto } from './dto/request/admin/filter-bookings-admin.dto.js';
 import { HandoverBookingDto } from './dto/request/admin/handover-booking.dto.js';
 import { ReturnBookingDto } from './dto/request/admin/return-booking.dto.js';
+import { AdminCancelBookingDto } from './dto/request/admin/admin-cancel-booking.dto.js';
 
 // What handover and return need to know about a booking.
 const flowSelect = {

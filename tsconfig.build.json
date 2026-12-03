@@ -4,10 +4,5 @@
     "rootDir": "./src"
   },
   "include": ["src"],
-  "exclude": ["node_modules", "test", "dist", "**/*spec.ts", "src/bookings",
-    "src/payment",
-    "src/owner-earning",
-    "src/technician-assignment",  
-    "src/booking" ,  
-  ] , 
+  "exclude": ["node_modules", "test", "dist", "**/*spec.ts" , "src/technician-assignment"] , 
 }

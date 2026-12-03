@@ -5,8 +5,11 @@ import { GeoPoint } from './booking.pricing.js';
 
 export const SettingKey = {
   PROTECTION_FEE_PERCENT: 'PROTECTION_FEE_PERCENT',
+  TECHNICIAN_COMMISSION_PERCENT: 'TECHNICIAN_COMMISSION_PERCENT',
   PRICE_PER_KM: 'PRICE_PER_KM',
   MINIMUM_DELIVERY_FEE: 'MINIMUM_DELIVERY_FEE',
+  GRACE_PERIOD_MINUTES: 'GRACE_PERIOD_MINUTES',
+  MINOR_DAMAGE_PERCENT: 'MINOR_DAMAGE_PERCENT',
 } as const;
 
 export type SettingKey = (typeof SettingKey)[keyof typeof SettingKey];
