@@ -9,9 +9,9 @@ import { CreateToolUnitDto } from './dto/create-tool-unit.dto.js';
 import { UpdateToolUnitDto } from './dto/update-tool-unit.dto.js';
 import { UpdateToolUnitStatusDto } from './dto/update-tool-unit-status.dto.js';
 import { ToolUnitStatus } from '../../common/enums/toolUnit_status.js';
-import { EnumRoles } from '../../common/enums/enum_Roles.js';
 import { toolUnitWithToolSelect } from './admin-tool-units.select.js';
 import { unitOwnership } from './unit-ownership.js';
+import { ensureOwners } from './ensure-owners.js';
 
 export interface UnitValidationInput {
   code: string;
@@ -60,20 +60,7 @@ export class AdminToolUnitsService {
       ),
     ];
 
-    if (ownerIds.length > 0) {
-      const ownersCount = await this.prisma.user.count({
-        where: {
-          id: { in: ownerIds },
-          role: EnumRoles.OWNER,
-        },
-      });
-
-      if (ownersCount !== ownerIds.length) {
-        throw new BadRequestException(
-          'أحد المالكين المحددين غير موجود أو لا يملك صلاحية مالك',
-        );
-      }
-    }
+    await ensureOwners(this.prisma, ownerIds);
   }
 
   async create(d: CreateToolUnitDto) {
@@ -133,17 +120,11 @@ export class AdminToolUnitsService {
     return toolUnit;
   }
 
- async update(id: number, d: UpdateToolUnitDto) {
+  async update(id: number, d: UpdateToolUnitDto) {
     const unit = await this.findOne(id);
 
     if (unit.status === ToolUnitStatus.RENTED) {
       throw new BadRequestException('لا يمكن تعديل بيانات نسخة مؤجرة حالياً');
-    }
-
-    if (d.ownerCommissionRate !== undefined && !unit.owner) {
-      throw new BadRequestException(
-        'لا يمكن تحديد نسبة عمولة لنسخة مملوكة للشركة',
-      );
     }
 
     if (d.code && d.code !== unit.code) {
@@ -155,9 +136,37 @@ export class AdminToolUnitsService {
       }
     }
 
+    const ownershipChanging = d.isOwnedByOwner !== undefined;
+    if (ownershipChanging) {
+      await this.validateUnitsData([
+        {
+          code: d.code ?? unit.code,
+          ownerId: d.isOwnedByOwner ? d.ownerId : null,
+          ownerCommissionRate: d.isOwnedByOwner ? d.ownerCommissionRate : null,
+        },
+      ], id);
+    } else if (d.ownerCommissionRate !== undefined && !unit.owner) {
+      throw new BadRequestException(
+        'لا يمكن تحديد نسبة عمولة لنسخة مملوكة للشركة',
+      );
+    }
+
+    const data = {
+      ...(d.code !== undefined ? { code: d.code } : {}),
+      ...(ownershipChanging
+        ? unitOwnership({
+            isOwnedByOwner: Boolean(d.isOwnedByOwner),
+            ownerId: d.ownerId,
+            ownerCommissionRate: d.ownerCommissionRate,
+          })
+        : d.ownerCommissionRate !== undefined
+          ? { ownerCommissionRate: d.ownerCommissionRate }
+          : {}),
+    };
+
     return this.prisma.toolUnit.update({
       where: { id },
-      data: d,
+      data,
       select: toolUnitWithToolSelect,
     });
   }

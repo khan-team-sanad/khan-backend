@@ -9,14 +9,24 @@ export const customerAssignmentSelect = {
   id: true, status: true, technicianFee: true, createdAt: true,
 } satisfies Prisma.TechnicianAssignmentSelect;
 
-// Open list: no customer phone yet
+// Open list: no customer phone yet. Include status so the FE contract stays uniform with /my.
 export const openRequestSelect = {
   id: true,
+  status: true,
   technicianFee: true,
   commissionRateAtBooking: true,
   createdAt: true,
   booking: {
-    select: { id: true, code: true, rentalType: true, duration: true, deliveryMethod: true, ...toolsSelect },
+    select: {
+      id: true,
+      code: true,
+      status: true,
+      rentalType: true,
+      duration: true,
+      confirmedAt: true,
+      deliveryMethod: true,
+      ...toolsSelect,
+    },
   },
 } satisfies Prisma.TechnicianAssignmentSelect;
 

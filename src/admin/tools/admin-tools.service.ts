@@ -7,10 +7,10 @@ import { UpdateToolDto } from './dto/update-tool.dto.js';
 import { AdminFilterToolDto } from './dto/admin-filter-tool.dto.js';
 import * as fs from 'fs';
 import * as path from 'path';
-import { EnumRoles } from '../../common/enums/enum_Roles.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { toolAdminDetailSelect, toolAdminListSelect } from './admin-tools.select.js';
 import { unitOwnership } from '../tool-units/unit-ownership.js';
+import { ensureOwners } from '../tool-units/ensure-owners.js';
 
 @Injectable()
 export class AdminToolsService {
@@ -77,16 +77,7 @@ export class AdminToolsService {
       ),
     ];
 
-    if (ownerIds.length > 0) {
-      const ownersCount = await this.prisma.user.count({
-        where: { id: { in: ownerIds }, role: EnumRoles.OWNER },
-      });
-      if (ownersCount !== ownerIds.length) {
-        throw new BadRequestException(
-          'أحد المالكين المحددين غير موجود أو لا يملك صلاحية مالك',
-        );
-      }
-    }
+    await ensureOwners(this.prisma, ownerIds);
   }
 
   // POST /admin/tools
