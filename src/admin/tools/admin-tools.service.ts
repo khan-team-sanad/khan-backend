@@ -253,4 +253,41 @@ export class AdminToolsService {
       select: { id: true, isActive: true },
     });
   }
+
+  // DELETE /admin/tools/:id
+  async remove(id: number) {
+    const tool = await this.prisma.tool.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        safetyVideoUrl: true,
+        images: { select: { imageUrl: true } },
+        _count: { select: { bookingItems: true } },
+      },
+    });
+
+    if (!tool) {
+      throw new NotFoundException(`الأداة رقم #${id} غير موجودة`);
+    }
+
+    if (tool._count.bookingItems > 0) {
+      throw new ConflictException(
+        'لا يمكن حذف الأداة لوجود حجوزات مرتبطة بها. عطّلها من الكتالوج بدل الحذف.',
+      );
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.packageTool.deleteMany({ where: { toolId: id } });
+      await tx.tool.delete({ where: { id } });
+    });
+
+    for (const image of tool.images) {
+      this.deletePhysicalFile(image.imageUrl);
+    }
+    if (tool.safetyVideoUrl) {
+      this.deletePhysicalFile(tool.safetyVideoUrl);
+    }
+
+    return { message: 'Deleted successfully' };
+  }
 }

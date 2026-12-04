@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Body,
+  Delete,
   Get,
   Param,
   ParseIntPipe,
@@ -84,5 +85,10 @@ export class AdminToolsController {
   @Patch(':id/toggle-active')
   toggleActive(@Param('id', ParseIntPipe) id: number) {
     return this.toolsService.toggleActive(id);
+  }
+
+  @Delete(':id')
+  remove(@Param('id', ParseIntPipe) id: number) {
+    return this.toolsService.remove(id);
   }
 }
