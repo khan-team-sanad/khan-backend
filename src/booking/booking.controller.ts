@@ -31,15 +31,15 @@ export class BookingController {
     private readonly bookingService: BookingService,
   ) {}
 
-  // ==================== مسارات السلة (Customer) ====================
+  // ==================== مسارات السلة (زبون / مالك / فني) ====================
 
-  @Roles(EnumRoles.CUSTOMER)
+  @Roles(EnumRoles.CUSTOMER, EnumRoles.OWNER, EnumRoles.TECHNICIAN)
   @Get('cart')
   getCart(@CurrentUser('id') customerId: number) {
     return this.cartService.getCart(customerId);
   }
 
-  @Roles(EnumRoles.CUSTOMER)
+  @Roles(EnumRoles.CUSTOMER, EnumRoles.OWNER, EnumRoles.TECHNICIAN)
   @Post('cart/items')
   addToCart(
     @CurrentUser('id') customerId: number,
@@ -48,7 +48,7 @@ export class BookingController {
     return this.cartService.addToCart(customerId, dto);
   }
 
-  @Roles(EnumRoles.CUSTOMER)
+  @Roles(EnumRoles.CUSTOMER, EnumRoles.OWNER, EnumRoles.TECHNICIAN)
   @Delete('cart/items/:itemId')
   removeCartItem(
     @CurrentUser('id') customerId: number,
@@ -57,7 +57,7 @@ export class BookingController {
     return this.cartService.removeCartItem(customerId, itemId);
   }
 
-  @Roles(EnumRoles.CUSTOMER)
+  @Roles(EnumRoles.CUSTOMER, EnumRoles.OWNER, EnumRoles.TECHNICIAN)
   @Delete('cart/packages/:packageId')
   removeCartPackage(
     @CurrentUser('id') customerId: number,
@@ -66,7 +66,7 @@ export class BookingController {
     return this.cartService.removeCartPackage(customerId, packageId);
   }
 
-  @Roles(EnumRoles.CUSTOMER)
+  @Roles(EnumRoles.CUSTOMER, EnumRoles.OWNER, EnumRoles.TECHNICIAN)
   @Put('cart/delivery')
   setDelivery(
     @CurrentUser('id') customerId: number,
@@ -75,7 +75,7 @@ export class BookingController {
     return this.cartService.setDelivery(customerId, dto);
   }
 
-  @Roles(EnumRoles.CUSTOMER)
+  @Roles(EnumRoles.CUSTOMER, EnumRoles.OWNER, EnumRoles.TECHNICIAN)
   @Post('confirm')
   confirmBooking(
     @CurrentUser('id') customerId: number,
@@ -84,9 +84,9 @@ export class BookingController {
     return this.cartService.confirmBooking(customerId, dto);
   }
 
-  // ==================== مسارات حجوزات الزبون (Customer) ====================
+  // ==================== مسارات حجوزاتي (زبون / مالك / فني) ====================
 
-  @Roles(EnumRoles.CUSTOMER)
+  @Roles(EnumRoles.CUSTOMER, EnumRoles.OWNER, EnumRoles.TECHNICIAN)
   @Get('my')
   getMyBookings(
     @CurrentUser('id') customerId: number,
@@ -95,7 +95,7 @@ export class BookingController {
     return this.bookingService.getMyBookings(customerId, query);
   }
 
-  @Roles(EnumRoles.CUSTOMER)
+  @Roles(EnumRoles.CUSTOMER, EnumRoles.OWNER, EnumRoles.TECHNICIAN)
   @Get(':id')
   getBookingDetails(
     @CurrentUser('id') customerId: number,
@@ -104,7 +104,7 @@ export class BookingController {
     return this.bookingService.getBookingDetails(customerId, bookingId);
   }
 
-  @Roles(EnumRoles.CUSTOMER)
+  @Roles(EnumRoles.CUSTOMER, EnumRoles.OWNER, EnumRoles.TECHNICIAN)
   @Patch(':id/cancel')
   cancelBooking(
     @CurrentUser('id') customerId: number,
