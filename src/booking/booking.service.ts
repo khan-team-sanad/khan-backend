@@ -9,8 +9,8 @@ import {
 } from '../generated/prisma/client.js';
 import { FilterMyBookingsDto } from './dto/request/customer/filter-my-bookings.dto.js';
 import { BookingConfigService } from './booking-config.service.js';
-import { bookingDetailSelect, bookingListSelect } from './booking.select.js';
-import { serializeDelivery } from './booking.pricing.js';
+import { bookingDetailSelect, bookingListSelect, deliverySelect } from './booking.select.js';
+import { handoverStatusMessage, serializeDelivery } from './booking.pricing.js';
 
 @Injectable()
 export class BookingService {
@@ -31,7 +31,11 @@ export class BookingService {
     const [items, total] = await Promise.all([
       this.prisma.booking.findMany({
         where,
-        select: bookingListSelect,
+        select: {
+          ...bookingListSelect,
+          deliveryMethod: true,
+          delivery: { select: { driverName: true } },
+        },
         orderBy: { createdAt: 'desc' },
         skip: (page - 1) * limit,
         take: limit,
@@ -39,13 +43,23 @@ export class BookingService {
       this.prisma.booking.count({ where }),
     ]);
 
-    return { items, total, totalPages: Math.ceil(total / limit) };
+    return {
+      items: items.map(({ delivery, ...booking }) => ({
+        ...booking,
+        statusMessage: handoverStatusMessage({ ...booking, delivery }),
+      })),
+      total,
+      totalPages: Math.ceil(total / limit),
+    };
   }
 
   async getBookingDetails(customerId: number, bookingId: number) {
     const booking = await this.prisma.booking.findFirst({
       where: { id: bookingId, customerId, status: { not: BookingStatus.INCART } },
-      select: bookingDetailSelect,
+      select: {
+        ...bookingDetailSelect,
+        delivery: { select: { ...deliverySelect, driverName: true } },
+      },
     });
 
     if (!booking) {
@@ -55,7 +69,8 @@ export class BookingService {
     const canSelfCancel = booking.status === BookingStatus.CONFIRMED && !!booking.confirmedAt;
     return {
       ...booking,
-      delivery: serializeDelivery(booking.delivery),
+      delivery: customerDelivery(booking.delivery),
+      statusMessage: handoverStatusMessage(booking),
       selfCancelDeadline: canSelfCancel ? this.config.cancelDeadline(booking.confirmedAt!) : null,
     };
   }
@@ -116,4 +131,10 @@ export class BookingService {
 
     return this.getBookingDetails(customerId, bookingId);
   }
+}
+
+function customerDelivery<T extends { driverName?: string | null }>(delivery: T | null) {
+  if (!delivery) return null;
+  const { driverName: _driverName, ...rest } = delivery;
+  return serializeDelivery(rest);
 }

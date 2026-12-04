@@ -1,4 +1,4 @@
-import { DamageLevel, RentalType } from '../generated/prisma/client.js';
+import { BookingStatus, DamageLevel, DeliveryMethod, RentalType } from '../generated/prisma/client.js';
 
 export interface GeoPoint {
   lat: number;
@@ -60,6 +60,32 @@ export function serializeDelivery<T extends { latitude?: unknown; longitude?: un
     latitude: asCoord(delivery.latitude),
     longitude: asCoord(delivery.longitude),
   };
+}
+
+// Shown only while the booking is confirmed and the tool has not been handed over.
+// "On the way" waits until the admin has saved a driver.
+export function handoverStatusMessage(booking: {
+  status: BookingStatus | string;
+  deliveryMethod: DeliveryMethod | string;
+  delivery?: unknown;
+}): string | null {
+  if (booking.status !== BookingStatus.CONFIRMED) return null;
+
+  if (booking.deliveryMethod === DeliveryMethod.PICKUP) {
+    return 'شركتنا في انتظارك لاستلام طلبك!';
+  }
+
+  if (booking.deliveryMethod === DeliveryMethod.DELIVERY) {
+    return readDriverName(booking.delivery) ? 'طلبك في الطريق إليك!' : 'سيتم توصيل طلبك إليك';
+  }
+
+  return null;
+}
+
+function readDriverName(delivery: unknown) {
+  if (!delivery || typeof delivery !== 'object' || !('driverName' in delivery)) return '';
+  const name = delivery.driverName;
+  return typeof name === 'string' ? name.trim() : '';
 }
 
 export function haversineKm(a: GeoPoint, b: GeoPoint) {

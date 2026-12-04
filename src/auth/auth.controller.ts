@@ -22,8 +22,16 @@ export class AuthController {
   }
 
   @Post('verify-otp')
-  verifyOtp(@Body() body: VerifyOtpDto) {
-    return this.authService.verifyRegisterOtp(body);
+  verifyOtp(@Body() body: VerifyOtpDto, @Req() req: Request) {
+    const userAgent = req.headers['user-agent'];
+    const rawIp = req.ip || req.socket.remoteAddress || '';
+    const ip = rawIp.startsWith('::ffff:') ? rawIp.slice(7) : rawIp;
+
+    return this.authService.verifyRegisterOtp(
+      body,
+      ip,
+      typeof userAgent === 'string' ? userAgent : undefined,
+    );
   }
 
   @Throttle({ default: { limit: 5, ttl: 60_000 } })

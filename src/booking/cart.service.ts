@@ -28,6 +28,7 @@ import { BookingConfigService, SettingKey } from './booking-config.service.js';
 import { bookingDetailSelect, cartSelect } from './booking.select.js';
 import { serializableTransaction } from '../common/utils/serializable-transaction.js';
 import {
+  handoverStatusMessage,
   haversineKm,
   percentOf,
   rentalPrice,
@@ -221,10 +222,12 @@ export class CartService {
       throw new ConflictException({ ...result.notice, cart: await this.getCart(customerId) });
     }
 
-    return this.prisma.booking.findUnique({
+    const booking = await this.prisma.booking.findUnique({
       where: { id: result.bookingId },
       select: bookingDetailSelect,
     });
+
+    return booking ? { ...booking, statusMessage: handoverStatusMessage(booking) } : booking;
   }
 
   // C87: once per distinct tool (a tool in a package and as a single line counts once).

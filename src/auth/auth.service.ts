@@ -97,7 +97,7 @@ export class AuthService {
     };
   }
 
-  async verifyRegisterOtp(d: VerifyOtpDto) {
+  async verifyRegisterOtp(d: VerifyOtpDto, ip?: string, info?: string) {
     const phone = this.normaliseNumber(d.phone);
 
     const index = this.userPendingRegister.findIndex((u) => u.phone === phone);
@@ -139,11 +139,7 @@ export class AuthService {
 
     this.logger.log(`Register: user created, id=${user.id}`);
 
-    return {
-      message: 'تم تفعيل الحساب وإنشاؤه بنجاح',
-      phone: user.phone,
-      role: user.role,
-    };
+    return this.openSession(user, ip, info);
   }
 
   // ==================== 2. LOGIN & TOKENS ====================
@@ -203,7 +199,11 @@ export class AuthService {
 
   async login(d: LoginDto, ip?: string, info?: string) {
     const user = await this.validateUser(d);
+    return this.openSession(user, ip, info);
+  }
 
+  // Same session and token pair that login returns.
+  private async openSession(user: { id: number; role: string }, ip?: string, info?: string) {
     const session = await this.prisma.session.create({
       data: {
         userId: user.id,
