@@ -32,6 +32,7 @@ import {
   percentOf,
   rentalPrice,
   roundCash,
+  serializeDelivery,
   splitEvenly,
   sumBy,
   tripFee,
@@ -699,6 +700,7 @@ export class CartService {
     // Cash totals are rounded the way the matching Payment row will be (C84).
     return {
       ...cart,
+      delivery: serializeDelivery(cart.delivery),
       hold: this.holdInfo(cart.expiresAt),
       summary: {
         perHour:

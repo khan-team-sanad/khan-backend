@@ -44,6 +44,24 @@ export function splitEvenly(total: number, parts: number): number[] {
   return shares;
 }
 
+/** Prisma Decimal JSON is a string; APIs must expose plain numbers for the frontend Zod contract. */
+export function asCoord(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null;
+  const n = typeof value === 'number' ? value : Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+export function serializeDelivery<T extends { latitude?: unknown; longitude?: unknown } | null | undefined>(
+  delivery: T,
+): T {
+  if (!delivery) return delivery;
+  return {
+    ...delivery,
+    latitude: asCoord(delivery.latitude),
+    longitude: asCoord(delivery.longitude),
+  };
+}
+
 export function haversineKm(a: GeoPoint, b: GeoPoint) {
   const toRad = (deg: number) => (deg * Math.PI) / 180;
   const dLat = toRad(b.lat - a.lat);

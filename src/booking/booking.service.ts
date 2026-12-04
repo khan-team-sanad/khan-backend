@@ -10,6 +10,7 @@ import {
 import { FilterMyBookingsDto } from './dto/request/customer/filter-my-bookings.dto.js';
 import { BookingConfigService } from './booking-config.service.js';
 import { bookingDetailSelect, bookingListSelect } from './booking.select.js';
+import { serializeDelivery } from './booking.pricing.js';
 
 @Injectable()
 export class BookingService {
@@ -54,6 +55,7 @@ export class BookingService {
     const canSelfCancel = booking.status === BookingStatus.CONFIRMED && !!booking.confirmedAt;
     return {
       ...booking,
+      delivery: serializeDelivery(booking.delivery),
       selfCancelDeadline: canSelfCancel ? this.config.cancelDeadline(booking.confirmedAt!) : null,
     };
   }
