@@ -1,238 +1,426 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 700" width="1000" height="700">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1200" width="1600" height="1200">
   <defs>
-    <marker id="arrow" markerWidth="8" markerHeight="5" refX="7" refY="2.5" orient="auto">
-      <polygon points="0 0, 8 2.5, 0 5" fill="#666"/>
+    <marker id="crow" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto">
+      <path d="M0,6 L10,0 L10,12 Z" fill="#2c3e50"/>
+    </marker>
+    <marker id="one" markerWidth="8" markerHeight="8" refX="4" refY="4" orient="auto">
+      <circle cx="4" cy="4" r="3" fill="#2c3e50"/>
     </marker>
   </defs>
   <style>
-    .table { fill: #fff; stroke: #2c3e50; stroke-width: 1.5; rx: 5; }
+    .title { font-family: system-ui, sans-serif; font-size: 24px; font-weight: bold; fill: #2c3e50; text-anchor: middle; }
+    .subtitle { font-family: system-ui, sans-serif; font-size: 12px; fill: #555; text-anchor: middle; }
+    .table { fill: #fff; stroke: #2c3e50; stroke-width: 1.5; rx: 6; }
     .header { fill: #2c3e50; }
-    .pk { fill: #e74c3c; }
-    .fk { fill: #3498db; }
-    .col { fill: #2c3e50; }
-    .text { font-family: 'Monospace', monospace; font-size: 11px; }
-    .header-text { font-family: 'Monospace', monospace; font-size: 12px; font-weight: bold; fill: white; }
-    .rel { stroke: #666; stroke-width: 1.5; fill: none; marker-end: url(#arrow); }
+    .header-text { font-family: system-ui, sans-serif; font-size: 13px; font-weight: bold; fill: white; text-anchor: middle; }
+    .pk { font-family: monospace; font-size: 10px; fill: #e74c3c; font-weight: bold; }
+    .fk { font-family: monospace; font-size: 10px; fill: #3498db; }
+    .uk { font-family: monospace; font-size: 10px; fill: #f39c12; font-weight: bold; }
+    .col { font-family: monospace; font-size: 10px; fill: #2c3e50; }
+    .type { font-family: monospace; font-size: 9px; fill: #7f8c8d; }
+    .rel { stroke: #2c3e50; stroke-width: 1.5; fill: none; }
+    .mandatory { stroke: #2c3e50; stroke-width: 2; }
+    .optional { stroke: #2c3e50; stroke-width: 1.5; stroke-dasharray: 4,2; }
+    .legend-text { font-family: system-ui, sans-serif; font-size: 10px; fill: #2c3e50; }
   </style>
-  
-  <text x="500" y="25" class="text" font-size="18" font-weight="bold" text-anchor="middle">Khan Platform - Entity Relationship Diagram</text>
-  
+
+  <!-- Title -->
+  <text x="800" y="30" class="title">Entity Relationship Diagram (ERD)</text>
+  <text x="800" y="50" class="subtitle">PostgreSQL / Prisma Schema — Crow's Foot Notation · 17 Entities</text>
+
+  <!-- ===== ROW 1 ===== -->
+
   <!-- User -->
-  <g transform="translate(50, 50)">
-    <rect width="220" height="180" class="table"/>
-    <rect width="220" height="30" class="header"/>
-    <text x="110" y="21" class="header-text" text-anchor="middle">User</text>
-    <text x="10" y="50" class="text pk">● id (PK)</text>
-    <text x="10" y="70" class="text">○ phone</text>
-    <text x="10" y="90" class="text">○ passwordHash</text>
-    <text x="10" y="110" class="text">○ firstName</text>
-    <text x="10" y="130" class="text">○ lastName</text>
-    <text x="10" y="150" class="text">○ role (ENUM)</text>
-    <text x="10" y="170" class="text">○ status (ENUM)</text>
-    <text x="10" y="190" class="text">○ createdAt</text>
-    <text x="10" y="210" class="text">○ updatedAt</text>
+  <g transform="translate(40, 70)">
+    <rect width="200" height="195" class="table"/>
+    <rect width="200" height="28" class="header"/>
+    <text x="100" y="20" class="header-text">User</text>
+    <text x="10" y="45" class="pk">PK id (Int)</text>
+    <text x="10" y="60" class="col">firstName (String)</text>
+    <text x="10" y="75" class="col">lastName (String)</text>
+    <text x="10" y="90" class="uk">UK phone (String)</text>
+    <text x="10" y="105" class="col">password (String)</text>
+    <text x="10" y="120" class="col">role (Role)</text>
+    <text x="10" y="135" class="col">status (UserStatus)</text>
+    <text x="10" y="150" class="col">createdAt (DateTime)</text>
+    <text x="10" y="165" class="col">updatedAt (DateTime)</text>
   </g>
-  
-  <!-- Tool -->
-  <g transform="translate(300, 50)">
-    <rect width="220" height="220" class="table"/>
-    <rect width="220" height="30" class="header"/>
-    <text x="110" y="21" class="header-text" text-anchor="middle">Tool</text>
-    <text x="10" y="50" class="text pk">● id (PK)</text>
-    <text x="10" y="70" class="text">○ name</text>
-    <text x="10" y="90" class="text">○ description</text>
-    <text x="10" y="110" class="text fk">● categoryId (FK)</text>
-    <text x="10" y="130" class="text">○ hourlyPrice</text>
-    <text x="10" y="150" class="text">○ dailyPrice</text>
-    <text x="10" y="170" class="text">○ depositAmount</text>
-    <text x="10" y="190" class="text">○ technicianFee</text>
-    <text x="10" y="210" class="text">○ isActive</text>
-    <text x="10" y="230" class="text">○ createdAt</text>
-    <text x="10" y="250" class="text">○ updatedAt</text>
+
+  <!-- Session -->
+  <g transform="translate(280, 70)">
+    <rect width="220" height="195" class="table"/>
+    <rect width="220" height="28" class="header"/>
+    <text x="110" y="20" class="header-text">Session</text>
+    <text x="10" y="45" class="pk">PK id (Int)</text>
+    <text x="10" y="60" class="fk">FK userId (Int)</text>
+    <text x="10" y="75" class="col">refreshTokenHash (String)</text>
+    <text x="10" y="90" class="col">deviceInfo (String?)</text>
+    <text x="10" y="105" class="col">ipAddress (VarChar(45)?)</text>
+    <text x="10" y="120" class="col">revokedAt (DateTime?)</text>
+    <text x="10" y="135" class="col">expiresAt (DateTime)</text>
+    <text x="10" y="150" class="col">createdAt (DateTime)</text>
   </g>
-  
+
+  <!-- Setting -->
+  <g transform="translate(540, 70)">
+    <rect width="220" height="150" class="table"/>
+    <rect width="220" height="28" class="header"/>
+    <text x="110" y="20" class="header-text">Setting</text>
+    <text x="10" y="45" class="pk">PK key (String)</text>
+    <text x="10" y="60" class="col">value (Int)</text>
+    <text x="10" y="75" class="col">updatedAt (DateTime)</text>
+    <text x="10" y="90" class="fk">FK updatedByAdminId (Int)</text>
+  </g>
+
   <!-- Category -->
-  <g transform="translate(550, 50)">
-    <rect width="200" height="120" class="table"/>
-    <rect width="200" height="30" class="header"/>
-    <text x="100" y="21" class="header-text" text-anchor="middle">Category</text>
-    <text x="10" y="50" class="text pk">● id (PK)</text>
-    <text x="10" y="70" class="text">○ name</text>
-    <text x="10" y="90" class="text">○ description</text>
-    <text x="10" y="110" class="text">○ isActive</text>
-    <text x="10" y="130" class="text">○ createdAt</text>
+  <g transform="translate(800, 70)">
+    <rect width="180" height="150" class="table"/>
+    <rect width="180" height="28" class="header"/>
+    <text x="90" y="20" class="header-text">Category</text>
+    <text x="10" y="45" class="pk">PK id (Int)</text>
+    <text x="10" y="60" class="uk">UK name (String)</text>
+    <text x="10" y="75" class="col">description (String?)</text>
+    <text x="10" y="90" class="col">updatedAt (DateTime)</text>
+    <text x="10" y="105" class="col">createdAt (DateTime)</text>
   </g>
-  
+
+  <!-- Tool -->
+  <g transform="translate(1020, 70)">
+    <rect width="220" height="210" class="table"/>
+    <rect width="220" height="28" class="header"/>
+    <text x="110" y="20" class="header-text">Tool</text>
+    <text x="10" y="45" class="pk">PK id (Int)</text>
+    <text x="10" y="60" class="col">name (String)</text>
+    <text x="10" y="75" class="col">description (String?)</text>
+    <text x="10" y="90" class="fk">FK categoryId (Int)</text>
+    <text x="10" y="105" class="col">hourlyPrice (Int)</text>
+    <text x="10" y="120" class="col">dailyPrice (Int)</text>
+    <text x="10" y="135" class="col">depositAmount (Int)</text>
+    <text x="10" y="150" class="col">technicianFee (Int)</text>
+    <text x="10" y="165" class="col">safetyVideoUrl (String?)</text>
+    <text x="10" y="180" class="col">isActive (Boolean)</text>
+    <text x="10" y="195" class="col">createdAt (DateTime)</text>
+    <text x="10" y="210" class="col">updatedAt (DateTime)</text>
+  </g>
+
+  <!-- ToolImage -->
+  <g transform="translate(1280, 70)">
+    <rect width="180" height="120" class="table"/>
+    <rect width="180" height="28" class="header"/>
+    <text x="90" y="20" class="header-text">ToolImage</text>
+    <text x="10" y="45" class="pk">PK id (Int)</text>
+    <text x="10" y="60" class="fk">FK toolId (Int)</text>
+    <text x="10" y="75" class="col">imageUrl (String)</text>
+    <text x="10" y="90" class="col">isPrimary (Boolean)</text>
+  </g>
+
   <!-- ToolUnit -->
-  <g transform="translate(780, 50)">
-    <rect width="200" height="200" class="table"/>
-    <rect width="200" height="30" class="header"/>
-    <text x="100" y="21" class="header-text" text-anchor="middle">ToolUnit</text>
-    <text x="10" y="50" class="text pk">● id (PK)</text>
-    <text x="10" y="70" class="text fk">● toolId (FK)</text>
-    <text x="10" y="90" class="text fk">● ownerId (FK)</text>
-    <text x="10" y="110" class="text">○ serialNumber</text>
-    <text x="10" y="130" class="text">○ status (ENUM)</text>
-    <text x="10" y="150" class="text">○ conditionNotes</text>
-    <text x="10" y="170" class="text">○ lastInspectionAt</text>
-    <text x="10" y="190" class="text">○ createdAt</text>
-    <text x="10" y="210" class="text">○ updatedAt</text>
+  <g transform="translate(1280, 210)">
+    <rect width="200" height="165" class="table"/>
+    <rect width="200" height="28" class="header"/>
+    <text x="100" y="20" class="header-text">ToolUnit</text>
+    <text x="10" y="45" class="pk">PK id (Int)</text>
+    <text x="10" y="60" class="fk">FK toolId (Int)</text>
+    <text x="10" y="75" class="uk">UK code (String)</text>
+    <text x="10" y="90" class="col">status (ToolUnitStatus)</text>
+    <text x="10" y="105" class="fk">FK ownerId (Int?)</text>
+    <text x="10" y="120" class="col">ownerCommissionRate (Decimal(5,2)?)</text>
+    <text x="10" y="135" class="col">createdAt (DateTime)</text>
   </g>
-  
+
+  <!-- Package -->
+  <g transform="translate(40, 290)">
+    <rect width="200" height="180" class="table"/>
+    <rect width="200" height="28" class="header"/>
+    <text x="100" y="20" class="header-text">Package</text>
+    <text x="10" y="45" class="pk">PK id (Int)</text>
+    <text x="10" y="60" class="uk">UK name (String)</text>
+    <text x="10" y="75" class="col">description (String?)</text>
+    <text x="10" y="90" class="col">imageUrl (String?)</text>
+    <text x="10" y="105" class="col">hourlyPrice (Int)</text>
+    <text x="10" y="120" class="col">dailyPrice (Int)</text>
+    <text x="10" y="135" class="col">isActive (Boolean)</text>
+    <text x="10" y="150" class="col">createdAt (DateTime)</text>
+    <text x="10" y="165" class="col">updatedAt (DateTime)</text>
+  </g>
+
+  <!-- PackageTool -->
+  <g transform="translate(280, 290)">
+    <rect width="200" height="105" class="table"/>
+    <rect width="200" height="28" class="header"/>
+    <text x="100" y="20" class="header-text">PackageTool</text>
+    <text x="10" y="45" class="pk">PK,FK packageId (Int)</text>
+    <text x="10" y="60" class="pk">PK,FK toolId (Int)</text>
+    <text x="10" y="75" class="col">quantity (Int)</text>
+  </g>
+
   <!-- Booking -->
-  <g transform="translate(50, 270)">
-    <rect width="250" height="250" class="table"/>
-    <rect width="250" height="30" class="header"/>
-    <text x="125" y="21" class="header-text" text-anchor="middle">Booking</text>
-    <text x="10" y="50" class="text pk">● id (PK)</text>
-    <text x="10" y="70" class="text fk">● customerId (FK)</text>
-    <text x="10" y="90" class="text">○ status (ENUM)</text>
-    <text x="10" y="110" class="text">○ rentalType</text>
-    <text x="10" y="130" class="text">○ startTime</text>
-    <text x="10" y="150" class="text">○ endTime</text>
-    <text x="10" y="170" class="text">○ confirmedAt</text>
-    <text x="10" y="190" class="text">○ totalPrice</text>
-    <text x="10" y="210" class="text">○ depositHeld</text>
-    <text x="10" y="230" class="text">○ protectionFee</text>
-    <text x="10" y="250" class="text">○ lateFee</text>
-    <text x="10" y="270" class="text">○ deliveryMethod</text>
-    <text x="10" y="290" class="text">○ returnMethod</text>
-    <text x="10" y="310" class="text">○ createdAt</text>
+  <g transform="translate(40, 500)">
+    <rect width="260" height="285" class="table"/>
+    <rect width="260" height="28" class="header"/>
+    <text x="130" y="20" class="header-text">Booking</text>
+    <text x="10" y="45" class="pk">PK id (Int)</text>
+    <text x="10" y="60" class="uk">UK code (String?)</text>
+    <text x="10" y="75" class="fk">FK customerId (Int)</text>
+    <text x="10" y="90" class="col">status (BookingStatus)</text>
+    <text x="10" y="105" class="col">rentalType (RentalType)</text>
+    <text x="10" y="120" class="col">duration (Int)</text>
+    <text x="10" y="135" class="col">startTime (DateTime?)</text>
+    <text x="10" y="150" class="col">endTime (DateTime?)</text>
+    <text x="10" y="165" class="col">deliveryMethod (DeliveryMethod)</text>
+    <text x="10" y="180" class="col">returnMethod (ReturnMethod)</text>
+    <text x="10" y="195" class="col">rentalTotal (Int)</text>
+    <text x="10" y="210" class="col">cancelReason (CancelReason?)</text>
+    <text x="10" y="225" class="fk">FK cancelledByUserId (Int?)</text>
+    <text x="10" y="240" class="col">cancelledAt (DateTime?)</text>
+    <text x="10" y="255" class="col">expiresAt (DateTime?)</text>
+    <text x="10" y="270" class="col">confirmedAt (DateTime?)</text>
+    <text x="10" y="285" class="col">createdAt (DateTime)</text>
   </g>
-  
+
+  <!-- BookingDelivery -->
+  <g transform="translate(340, 500)">
+    <rect width="230" height="180" class="table"/>
+    <rect width="230" height="28" class="header"/>
+    <text x="115" y="20" class="header-text">BookingDelivery</text>
+    <text x="10" y="45" class="pk">PK id (Int)</text>
+    <text x="10" y="60" class="fk">FK,UK bookingId (Int)</text>
+    <text x="10" y="75" class="col">addressText (String)</text>
+    <text x="10" y="90" class="col">latitude (Decimal(10,7))</text>
+    <text x="10" y="105" class="col">longitude (Decimal(10,7))</text>
+    <text x="10" y="120" class="col">deliveryAmount (Int)</text>
+    <text x="10" y="135" class="col">collectionAmount (Int)</text>
+    <text x="10" y="150" class="col">driverName (String?)</text>
+    <text x="10" y="165" class="col">driverPhone (String?)</text>
+  </g>
+
+  <!-- BookingPackage -->
+  <g transform="translate(610, 500)">
+    <rect width="230" height="150" class="table"/>
+    <rect width="230" height="28" class="header"/>
+    <text x="115" y="20" class="header-text">BookingPackage</text>
+    <text x="10" y="45" class="pk">PK id (Int)</text>
+    <text x="10" y="60" class="fk">FK bookingId (Int)</text>
+    <text x="10" y="75" class="fk">FK packageId (Int)</text>
+    <text x="10" y="90" class="col">packagePriceAtBooking (Int)</text>
+  </g>
+
   <!-- BookingItem -->
-  <g transform="translate(330, 270)">
-    <rect width="250" height="200" class="table"/>
-    <rect width="250" height="30" class="header"/>
-    <text x="125" y="21" class="header-text" text-anchor="middle">BookingItem</text>
-    <text x="10" y="50" class="text pk">● id (PK)</text>
-    <text x="10" y="70" class="text fk">● bookingId (FK)</text>
-    <text x="10" y="90" class="text fk">● toolUnitId (FK)</text>
-    <text x="10" y="110" class="text">○ dailyPriceSnapshot</text>
-    <text x="10" y="130" class="text">○ depositSnapshot</text>
-    <text x="10" y="150" class="text">○ protectionFeeSnapshot</text>
-    <text x="10" y="170" class="text">○ lateFee</text>
-    <text x="10" y="190" class="text">○ damageLevel (ENUM)</text>
-    <text x="10" y="210" class="text">○ depositRefunded</text>
-    <text x="10" y="230" class="text">○ createdAt</text>
+  <g transform="translate(880, 500)">
+    <rect width="260" height="240" class="table"/>
+    <rect width="260" height="28" class="header"/>
+    <text x="130" y="20" class="header-text">BookingItem</text>
+    <text x="10" y="45" class="pk">PK id (Int)</text>
+    <text x="10" y="60" class="fk">FK bookingId (Int)</text>
+    <text x="10" y="75" class="fk">FK toolId (Int)</text>
+    <text x="10" y="90" class="fk">FK toolUnitId (Int?)</text>
+    <text x="10" y="105" class="fk">FK packageId (Int?)</text>
+    <text x="10" y="120" class="col">hourlyPriceAtBooking (Int)</text>
+    <text x="10" y="135" class="col">dailyPriceAtBooking (Int)</text>
+    <text x="10" y="150" class="col">priceAtBooking (Int)</text>
+    <text x="10" y="165" class="col">depositAmountAtBooking (Int)</text>
+    <text x="10" y="180" class="col">protectionFeeAtBooking (Int)</text>
+    <text x="10" y="195" class="col">lateFee (Int)</text>
+    <text x="10" y="210" class="col">damageLevel (DamageLevel?)</text>
+    <text x="10" y="225" class="col">actualReturnTime (DateTime?)</text>
   </g>
-  
-  <!-- TechnicianAssignment -->
-  <g transform="translate(610, 270)">
-    <rect width="250" height="200" class="table"/>
-    <rect width="250" height="30" class="header"/>
-    <text x="125" y="21" class="header-text" text-anchor="middle">TechnicianAssignment</text>
-    <text x="10" y="50" class="text pk">● id (PK)</text>
-    <text x="10" y="70" class="text fk">● bookingItemId (FK)</text>
-    <text x="10" y="90" class="text fk">● technicianId (FK)</text>
-    <text x="10" y="110" class="text">○ status (ENUM)</text>
-    <text x="10" y="130" class="text">○ requestedAt</text>
-    <text x="10" y="150" class="text">○ acceptedAt</text>
-    <text x="10" y="170" class="text">○ completedAt</text>
-    <text x="10" y="190" class="text">○ payoutAmount</text>
-    <text x="10" y="210" class="text">○ notes</text>
-    <text x="10" y="230" class="text">○ createdAt</text>
-  </g>
-  
-  <!-- OwnerEarning -->
-  <g transform="translate(50, 550)">
-    <rect width="250" height="140" class="table"/>
-    <rect width="250" height="30" class="header"/>
-    <text x="125" y="21" class="header-text" text-anchor="middle">OwnerEarning</text>
-    <text x="10" y="50" class="text pk">● id (PK)</text>
-    <text x="10" y="70" class="text fk">● ownerId (FK)</text>
-    <text x="10" y="90" class="text fk">● bookingItemId (FK)</text>
-    <text x="10" y="110" class="text">○ amount</text>
-    <text x="10" y="130" class="text">○ status (ENUM)</text>
-    <text x="10" y="150" class="text">○ paidAt</text>
-    <text x="10" y="170" class="text">○ createdAt</text>
-  </g>
-  
-  <!-- Payment -->
-  <g transform="translate(330, 550)">
-    <rect width="250" height="160" class="table"/>
-    <rect width="250" height="30" class="header"/>
-    <text x="125" y="21" class="header-text" text-anchor="middle">Payment</text>
-    <text x="10" y="50" class="text pk">● id (PK)</text>
-    <text x="10" y="70" class="text fk">● userId (FK)</text>
-    <text x="10" y="90" class="text fk">● bookingId (FK)</text>
-    <text x="10" y="110" class="text">○ type (ENUM)</text>
-    <text x="10" y="130" class="text">○ amount</text>
-    <text x="10" y="150" class="text">○ status (ENUM)</text>
-    <text x="10" y="170" class="text">○ providerRef</text>
-    <text x="10" y="190" class="text">○ createdAt</text>
-  </g>
-  
+
   <!-- Inspection -->
-  <g transform="translate(610, 550)">
-    <rect width="250" height="140" class="table"/>
-    <rect width="250" height="30" class="header"/>
-    <text x="125" y="21" class="header-text" text-anchor="middle">Inspection</text>
-    <text x="10" y="50" class="text pk">● id (PK)</text>
-    <text x="10" y="70" class="text fk">● bookingItemId (FK)</text>
-    <text x="10" y="90" class="text fk">● performedById (FK)</text>
-    <text x="10" y="110" class="text">○ type (ENUM)</text>
-    <text x="10" y="130" class="text">○ damageLevel (ENUM)</text>
-    <text x="10" y="150" class="text">○ notes</text>
-    <text x="10" y="170" class="text">○ createdAt</text>
+  <g transform="translate(1180, 500)">
+    <rect width="240" height="210" class="table"/>
+    <rect width="240" height="28" class="header"/>
+    <text x="120" y="20" class="header-text">Inspection</text>
+    <text x="10" y="45" class="pk">PK id (Int)</text>
+    <text x="10" y="60" class="fk">FK,UK bookingItemId (Int)</text>
+    <text x="10" y="75" class="col">handoverImageUrl (String)</text>
+    <text x="10" y="90" class="col">handoverNotes (String?)</text>
+    <text x="10" y="105" class="fk">FK handoverAdminId (Int)</text>
+    <text x="10" y="120" class="col">handoverAt (DateTime)</text>
+    <text x="10" y="135" class="col">returnImageUrl (String?)</text>
+    <text x="10" y="150" class="col">returnNotes (String?)</text>
+    <text x="10" y="165" class="fk">FK returnAdminId (Int?)</text>
+    <text x="10" y="180" class="col">returnAt (DateTime?)</text>
   </g>
-  
-  <!-- CartItem -->
-  <g transform="translate(850, 300)">
-    <rect width="130" height="100" class="table"/>
-    <rect width="130" height="30" class="header"/>
-    <text x="65" y="21" class="header-text" text-anchor="middle">CartItem</text>
-    <text x="10" y="50" class="text pk">● id (PK)</text>
-    <text x="10" y="70" class="text fk">● userId (FK)</text>
-    <text x="10" y="90" class="text fk">● toolId (FK)</text>
-    <text x="10" y="110" class="text">○ expiresAt</text>
-    <text x="10" y="130" class="text">○ createdAt</text>
+
+  <!-- TechnicianAssignment -->
+  <g transform="translate(40, 820)">
+    <rect width="260" height="210" class="table"/>
+    <rect width="260" height="28" class="header"/>
+    <text x="130" y="20" class="header-text">TechnicianAssignment</text>
+    <text x="10" y="45" class="pk">PK id (Int)</text>
+    <text x="10" y="60" class="fk">FK,UK bookingId (Int)</text>
+    <text x="10" y="75" class="fk">FK technicianId (Int?)</text>
+    <text x="10" y="90" class="col">technicianFee (Int)</text>
+    <text x="10" y="105" class="col">commissionRateAtBooking (Decimal(5,2))</text>
+    <text x="10" y="120" class="col">status (TechnicianAssignmentStatus)</text>
+    <text x="10" y="135" class="col">acceptedAt (DateTime?)</text>
+    <text x="10" y="150" class="col">completedAt (DateTime?)</text>
+    <text x="10" y="165" class="col">paidAt (DateTime?)</text>
+    <text x="10" y="180" class="col">createdAt (DateTime)</text>
   </g>
-  
-  <!-- Relationships (lines) -->
-  <path d="M270 140 L300 140" class="rel"/>
-  <text x="285" y="135" class="text" font-size="9" text-anchor="middle">1:N</text>
-  
-  <path d="M520 140 L550 140" class="rel"/>
-  <text x="535" y="135" class="text" font-size="9" text-anchor="middle">1:N</text>
-  
-  <path d="M730 150 L780 150" class="rel"/>
-  <text x="755" y="145" class="text" font-size="9" text-anchor="middle">1:N</text>
-  
-  <path d="M500 150 L880 300" class="rel"/>
-  <text x="690" y="225" class="text" font-size="9" text-anchor="middle">1:N</text>
-  
-  <path d="M175 230 L175 270" class="rel"/>
-  <text x="170" y="250" class="text" font-size="9" text-anchor="middle">1:N</text>
-  
-  <path d="M455 230 L455 270" class="rel"/>
-  <text x="450" y="250" class="text" font-size="9" text-anchor="middle">1:N</text>
-  
-  <path d="M735 230 L735 270" class="rel"/>
-  <text x="730" y="250" class="text" font-size="9" text-anchor="middle">1:N</text>
-  
-  <path d="M500 520 L500 550" class="rel"/>
-  <text x="495" y="535" class="text" font-size="9" text-anchor="middle">1:N</text>
-  
-  <path d="M455 470 L455 550" class="rel"/>
-  <text x="450" y="510" class="text" font-size="9" text-anchor="middle">1:N</text>
-  
-  <path d="M735 470 L735 550" class="rel"/>
-  <text x="730" y="510" class="text" font-size="9" text-anchor="middle">1:N</text>
-  
-  <path d="M270 470 L270 550" class="rel"/>
-  <text x="265" y="510" class="text" font-size="9" text-anchor="middle">1:N</text>
-  
-  <path d="M850 350 L780 250" class="rel"/>
-  <text x="815" y="300" class="text" font-size="9" text-anchor="middle">N:1</text>
-  
-  <!-- Legend -->
-  <g transform="translate(50, 650)">
-    <rect width="15" height="15" class="pk" x="0" y="0"/>
-    <text x="20" y="12" class="text" font-size="10">Primary Key</text>
-    <rect width="15" height="15" class="fk" x="130" y="0"/>
-    <text x="150" y="12" class="text" font-size="10">Foreign Key</text>
-    <rect width="15" height="15" class="col" x="270" y="0"/>
-    <text x="290" y="12" class="text" font-size="10">Column</text>
+
+  <!-- OwnerEarning -->
+  <g transform="translate(340, 820)">
+    <rect width="260" height="180" class="table"/>
+    <rect width="260" height="28" class="header"/>
+    <text x="130" y="20" class="header-text">OwnerEarning</text>
+    <text x="10" y="45" class="pk">PK id (Int)</text>
+    <text x="10" y="60" class="fk">FK ownerId (Int)</text>
+    <text x="10" y="75" class="fk">FK,UK bookingItemId (Int)</text>
+    <text x="10" y="90" class="col">amount (Int)</text>
+    <text x="10" y="105" class="col">commissionRateAtBooking (Decimal(5,2))</text>
+    <text x="10" y="120" class="col">status (EarningStatus)</text>
+    <text x="10" y="135" class="col">paidAt (DateTime?)</text>
+    <text x="10" y="150" class="col">createdAt (DateTime)</text>
+  </g>
+
+  <!-- Payment -->
+  <g transform="translate(640, 820)">
+    <rect width="240" height="180" class="table"/>
+    <rect width="240" height="28" class="header"/>
+    <text x="120" y="20" class="header-text">Payment</text>
+    <text x="10" y="45" class="pk">PK id (Int)</text>
+    <text x="10" y="60" class="fk">FK bookingId (Int?)</text>
+    <text x="10" y="75" class="fk">FK recipientUserId (Int?)</text>
+    <text x="10" y="90" class="col">type (PaymentType)</text>
+    <text x="10" y="105" class="col">amount (Int)</text>
+    <text x="10" y="120" class="fk">FK createdByAdminId (Int)</text>
+    <text x="10" y="135" class="col">createdAt (DateTime)</text>
+  </g>
+
+  <!-- ===== RELATIONSHIPS ===== -->
+
+  <!-- User -> Session (1:N) -->
+  <path d="M240 167 L280 167" class="mandatory"/>
+  <text x="260" y="160" class="small" text-anchor="middle">1:N</text>
+
+  <!-- User -> Setting (updatedByAdminId) -->
+  <path d="M240 120 L540 120" class="optional"/>
+  <text x="390" y="113" class="small" text-anchor="middle">1:N</text>
+
+  <!-- Category -> Tool (1:N) -->
+  <path d="M980 145 L1020 145" class="mandatory"/>
+  <text x="1000" y="138" class="small" text-anchor="middle">1:N</text>
+
+  <!-- Tool -> ToolImage (1:N) -->
+  <path d="M1240 145 L1280 145" class="mandatory"/>
+  <text x="1260" y="138" class="small" text-anchor="middle">1:N</text>
+
+  <!-- Tool -> ToolUnit (1:N) -->
+  <path d="M1240 180 L1280 285" class="mandatory"/>
+  <text x="1260" y="232" class="small" text-anchor="middle">1:N</text>
+
+  <!-- User -> ToolUnit (ownerId, optional) -->
+  <path d="M200 265 L200 360 L1280 360 L1280 295" class="optional"/>
+  <text x="740" y="353" class="small" text-anchor="middle">1:N (optional)</text>
+
+  <!-- Package -> PackageTool (1:N) -->
+  <path d="M240 380 L280 342" class="mandatory"/>
+  <text x="260" y="355" class="small" text-anchor="middle">1:N</text>
+
+  <!-- Tool -> PackageTool (1:N) -->
+  <path d="M1020 280 L1020 342 L480 342" class="mandatory"/>
+  <text x="750" y="335" class="small" text-anchor="middle">1:N</text>
+
+  <!-- User -> Booking (customerId) (1:N) -->
+  <path d="M140 265 L140 500" class="mandatory"/>
+  <text x="120" y="382" class="small" text-anchor="middle">1:N</text>
+
+  <!-- User -> Booking (cancelledByUserId) -->
+  <path d="M200 265 L200 470 L40 470 L40 500" class="optional"/>
+  <text x="120" y="463" class="small" text-anchor="middle">1:N (optional)</text>
+
+  <!-- Booking -> BookingDelivery (1:1) -->
+  <path d="M300 642 L340 590" class="mandatory"/>
+  <text x="320" y="620" class="small" text-anchor="middle">1:1</text>
+
+  <!-- Booking -> BookingPackage (1:N) -->
+  <path d="M300 590 L610 575" class="mandatory"/>
+  <text x="455" y="575" class="small" text-anchor="middle">1:N</text>
+
+  <!-- Package -> BookingPackage (1:N) -->
+  <path d="M240 380 L240 470 L610 470 L610 500" class="mandatory"/>
+  <text x="425" y="463" class="small" text-anchor="middle">1:N</text>
+
+  <!-- Booking -> BookingItem (1:N) -->
+  <path d="M300 642 L880 620" class="mandatory"/>
+  <text x="590" y="620" class="small" text-anchor="middle">1:N</text>
+
+  <!-- Tool -> BookingItem (1:N) -->
+  <path d="M1020 280 L1020 470 L880 470 L880 500" class="mandatory"/>
+  <text x="950" y="463" class="small" text-anchor="middle">1:N</text>
+
+  <!-- ToolUnit -> BookingItem (1:N, optional) -->
+  <path d="M1280 375 L1280 470 L1140 470 L1140 500" class="optional"/>
+  <text x="1210" y="463" class="small" text-anchor="middle">1:N (optional)</text>
+
+  <!-- Package -> BookingItem (1:N, optional) -->
+  <path d="M240 470 L240 520 L880 520 L880 500" class="optional"/>
+  <text x="560" y="513" class="small" text-anchor="middle">1:N (optional)</text>
+
+  <!-- BookingItem -> Inspection (1:1) -->
+  <path d="M1140 620 L1180 605" class="mandatory"/>
+  <text x="1160" y="605" class="small" text-anchor="middle">1:1</text>
+
+  <!-- User -> Inspection (handoverAdminId) -->
+  <path d="M100 265 L100 470 L1180 470 L1180 545" class="mandatory"/>
+  <text x="640" y="463" class="small" text-anchor="middle">1:N</text>
+
+  <!-- User -> Inspection (returnAdminId, optional) -->
+  <path d="M160 265 L160 440 L1220 440 L1220 580 L1180 580" class="optional"/>
+  <text x="690" y="433" class="small" text-anchor="middle">1:N (optional)</text>
+
+  <!-- Booking -> TechnicianAssignment (1:1) -->
+  <path d="M170 785 L170 820" class="mandatory"/>
+  <text x="150" y="802" class="small" text-anchor="middle">1:1</text>
+
+  <!-- User -> TechnicianAssignment (technicianId, optional) -->
+  <path d="M80 265 L80 790 L40 790 L40 820" class="optional"/>
+  <text x="60" y="797" class="small" text-anchor="middle">1:N</text>
+
+  <!-- User -> OwnerEarning (ownerId) (1:N) -->
+  <path d="M120 265 L120 760 L340 760 L340 820" class="mandatory"/>
+  <text x="230" y="753" class="small" text-anchor="middle">1:N</text>
+
+  <!-- BookingItem -> OwnerEarning (1:1) -->
+  <path d="M880 740 L880 800 L600 800 L600 820" class="mandatory"/>
+  <text x="740" y="793" class="small" text-anchor="middle">1:1</text>
+
+  <!-- Booking -> Payment (1:N, optional) -->
+  <path d="M300 785 L300 800 L640 800 L640 820" class="optional"/>
+  <text x="470" y="793" class="small" text-anchor="middle">1:N (optional)</text>
+
+  <!-- User -> Payment (recipientUserId, optional) -->
+  <path d="M60 265 L60 770 L640 770 L640 820" class="optional"/>
+  <text x="350" y="763" class="small" text-anchor="middle">1:N (optional)</text>
+
+  <!-- User -> Payment (createdByAdminId) (1:N) -->
+  <path d="M180 265 L180 750 L760 750 L760 820" class="mandatory"/>
+  <text x="470" y="743" class="small" text-anchor="middle">1:N</text>
+
+  <!-- ===== LEGEND ===== -->
+  <g transform="translate(920, 820)">
+    <rect width="360" height="140" class="table" style="fill: #f5f5f5;"/>
+    <text x="180" y="20" class="text bold" text-anchor="middle">Notation & Schema Summary</text>
+    <text x="10" y="42" class="legend-text">Mandatory Relationship (NOT NULL FK)</text>
+    <line x1="260" y1="38" x2="340" y2="38" class="mandatory"/>
+    <text x="10" y="60" class="legend-text">Optional Relationship (Nullable FK)</text>
+    <line x1="260" y1="56" x2="340" y2="56" class="optional"/>
+    <text x="10" y="78" class="legend-text">PK = Primary Key | FK = Foreign Key | UK = Unique Key</text>
+    <text x="10" y="96" class="legend-text">Enums: Role, UserStatus, ToolUnitStatus, BookingStatus,</text>
+    <text x="10" y="111" class="legend-text">RentalType, DeliveryMethod, ReturnMethod, CancelReason,</text>
+    <text x="10" y="126" class="legend-text">DamageLevel, TechnicianAssignmentStatus, EarningStatus,</text>
+    <text x="10" y="141" class="legend-text">PaymentType</text>
+  </g>
+
+  <!-- Notation: 17 Entities -->
+  <g transform="translate(920, 970)">
+    <rect width="360" height="30" class="table" style="fill: #e8f5e9;"/>
+    <text x="180" y="21" class="text bold" text-anchor="middle">17 Entities Total</text>
+  </g>
+
+  <!-- Crow's Foot Notation label -->
+  <g transform="translate(1300, 970)">
+    <text x="0" y="21" class="small">Crow's Foot Notation</text>
   </g>
 </svg>
