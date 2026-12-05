@@ -1,104 +1,291 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 1000" width="1400" height="1000">
   <defs>
-    <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
-      <polygon points="0 0, 10 3.5, 0 7" fill="#333"/>
+    <marker id="arrow" markerWidth="8" markerHeight="5" refX="7" refY="2.5" orient="auto">
+      <polygon points="0 0, 8 2.5, 0 5" fill="#666"/>
     </marker>
   </defs>
   <style>
-    .layer { fill: #f0f4f8; stroke: #2c3e50; stroke-width: 2; rx: 10; }
-    .service { fill: #e8f5e9; stroke: #2e7d32; stroke-width: 1.5; rx: 8; }
-    .db { fill: #fff3e0; stroke: #e65100; stroke-width: 1.5; rx: 8; }
-    .ext { fill: #fce4ec; stroke: #c2185b; stroke-width: 1.5; rx: 8; }
-    .text { font-family: system-ui, sans-serif; font-size: 12px; fill: #2c3e50; }
-    .title { font-size: 16px; font-weight: bold; }
-    .arrow { stroke: #333; stroke-width: 1.5; fill: none; marker-end: url(#arrowhead); }
+    .title { font-family: system-ui, sans-serif; font-size: 22px; font-weight: bold; fill: #2c3e50; text-anchor: middle; }
+    .subtitle { font-family: system-ui, sans-serif; font-size: 13px; font-weight: bold; fill: #1565c0; }
+    .text { font-family: system-ui, sans-serif; font-size: 11px; fill: #2c3e50; }
+    .small { font-family: system-ui, sans-serif; font-size: 9px; fill: #555; }
+    .bold { font-weight: bold; }
+    .box { fill: #fff; stroke: #2c3e50; stroke-width: 1.5; rx: 8; }
+    .header { fill: #2c3e50; }
+    .header-text { font-family: system-ui, sans-serif; font-size: 12px; font-weight: bold; fill: white; text-anchor: middle; }
+    .client { fill: #e3f2fd; stroke: #1565c0; }
+    .api { fill: #e8f5e9; stroke: #2e7d32; }
+    .module { fill: #fff3e0; stroke: #e65100; }
+    .data { fill: #f3e5f5; stroke: #7b1fa2; }
+    .ext { fill: #fce4ec; stroke: #c2185b; }
+    .flow { stroke: #666; stroke-width: 1.5; fill: none; marker-end: url(#arrow); }
+    .dash { stroke: #999; stroke-width: 1; stroke-dasharray: 5,3; fill: none; }
   </style>
-  
+
   <!-- Title -->
-  <text x="400" y="30" class="text title" text-anchor="middle">Khan Platform - System Architecture</text>
-  
+  <text x="700" y="30" class="title">Khan Platform - System Architecture</text>
+  <text x="700" y="52" class="small" text-anchor="middle" font-size="12">Rental platform · one NestJS API · request and response only</text>
+
   <!-- Client Layer -->
-  <rect x="50" y="50" width="700" height="80" class="layer"/>
-  <text x="400" y="75" class="text title" text-anchor="middle">Client Layer</text>
-  <rect x="100" y="70" width="160" height="40" class="service"/>
-  <text x="180" y="95" class="text" text-anchor="middle">Mobile App (React Native)</text>
-  <rect x="320" y="70" width="160" height="40" class="service"/>
-  <text x="400" y="95" class="text" text-anchor="middle">Web Admin (React)</text>
-  <rect x="540" y="70" width="160" height="40" class="service"/>
-  <text x="620" y="95" class="text" text-anchor="middle">Technician App</text>
-  
-  <!-- API Gateway -->
-  <rect x="300" y="160" width="200" height="60" class="service"/>
-  <text x="400" y="195" class="text title" text-anchor="middle">API Gateway (NestJS)</text>
-  <text x="400" y="215" class="text" text-anchor="middle">Port 3000 | JWT Auth | Rate Limiting</text>
-  
-  <!-- Service Layer -->
-  <rect x="50" y="260" width="700" height="180" class="layer"/>
-  <text x="400" y="285" class="text title" text-anchor="middle">Service Layer (Microservices-ready Modules)</text>
-  
-  <!-- Auth Module -->
-  <rect x="80" y="300" width="180" height="100" class="service"/>
-  <text x="170" y="325" class="text title" text-anchor="middle">Auth Module</text>
-  <text x="170" y="345" class="text" text-anchor="middle">Login, OTP, JWT</text>
-  <text x="170" y="365" class="text" text-anchor="middle">Refresh Tokens</text>
-  
-  <!-- Booking Module -->
-  <rect x="280" y="300" width="180" height="100" class="service"/>
-  <text x="370" y="325" class="text title" text-anchor="middle">Booking Module</text>
-  <text x="370" y="345" class="text" text-anchor="middle">Cart, Confirm,</text>
-  <text x="370" y="365" class="text" text-anchor="middle">Deliver, Return</text>
-  
-  <!-- Tool Module -->
-  <rect x="480" y="300" width="180" height="100" class="service"/>
-  <text x="570" y="325" class="text title" text-anchor="middle">Tool Module</text>
-  <text x="570" y="345" class="text" text-anchor="middle">Availability (C95)</text>
-  <text x="570" y="365" class="text" text-anchor="middle">Units, Categories</text>
-  
-  <!-- Payment Module -->
-  <rect x="80" y="420" width="180" height="80" class="service"/>
-  <text x="170" y="445" class="text title" text-anchor="middle">Payment Module</text>
-  <text x="170" y="465" class="text" text-anchor="middle">Wallets,</text>
-  <text x="170" y="485" class="text" text-anchor="middle">Transactions</text>
-  
-  <!-- Owner Earning Module -->
-  <rect x="280" y="420" width="180" height="80" class="service"/>
-  <text x="370" y="445" class="text title" text-anchor="middle">Owner Earning</text>
-  <text x="370" y="465" class="text" text-anchor="middle">Payouts (C59)</text>
-  <text x="370" y="485" class="text" text-anchor="middle">Commission</text>
-  
-  <!-- Tech Assignment Module -->
-  <rect x="480" y="420" width="180" height="80" class="service"/>
-  <text x="570" y="445" class="text title" text-anchor="middle">Tech Assignment</text>
-  <text x="570" y="465" class="text" text-anchor="middle">Open Requests</text>
-  <text x="570" y="485" class="text" text-anchor="middle">Accept/Complete</text>
-  
+  <g transform="translate(50, 70)">
+    <rect width="1300" height="90" class="box" style="fill: #f0f4f8; stroke: #2c3e50; stroke-width: 2;"/>
+    <text x="650" y="25" class="subtitle" text-anchor="middle">CLIENT LAYER (Browser / Mobile)</text>
+
+    <g transform="translate(80, 40)">
+      <rect width="260" height="40" class="client"/>
+      <text x="130" y="18" class="text bold" text-anchor="middle">Customer</text>
+      <text x="130" y="33" class="small" text-anchor="middle">browse, cart, bookings</text>
+    </g>
+
+    <g transform="translate(380, 40)">
+      <rect width="260" height="40" class="client"/>
+      <text x="130" y="18" class="text bold" text-anchor="middle">Admin</text>
+      <text x="130" y="33" class="small" text-anchor="middle">catalog, handover, payouts</text>
+    </g>
+
+    <g transform="translate(680, 40)">
+      <rect width="260" height="40" class="client"/>
+      <text x="130" y="18" class="text bold" text-anchor="middle">Owner</text>
+      <text x="130" y="33" class="small" text-anchor="middle">earnings on owned copies</text>
+    </g>
+
+    <g transform="translate(980, 40)">
+      <rect width="260" height="40" class="client"/>
+      <text x="130" y="18" class="text bold" text-anchor="middle">Technician</text>
+      <text x="130" y="33" class="small" text-anchor="middle">open requests, accept, complete</text>
+    </g>
+  </g>
+
+  <!-- Arrow from clients to API -->
+  <path d="M700 160 L700 190" class="flow"/>
+  <text x="720" y="180" class="small">HTTP JSON · port 3000</text>
+
+  <!-- NestJS API Layer -->
+  <g transform="translate(50, 195)">
+    <rect width="1300" height="120" class="api"/>
+    <text x="650" y="25" class="subtitle" text-anchor="middle">NestJS API (Global Edge on every request)</text>
+
+    <g transform="translate(30, 40)">
+      <rect width="190" height="65" class="module"/>
+      <text x="95" y="20" class="text bold" text-anchor="middle">CORS</text>
+      <text x="95" y="38" class="small" text-anchor="middle">Cross-origin requests</text>
+      <text x="95" y="53" class="small" text-anchor="middle">Frontend origin only</text>
+    </g>
+
+    <g transform="translate(240, 40)">
+      <rect width="190" height="65" class="module"/>
+      <text x="95" y="20" class="text bold" text-anchor="middle">ValidationPipe</text>
+      <text x="95" y="38" class="small" text-anchor="middle">class-validator DTOs</text>
+      <text x="95" y="53" class="small" text-anchor="middle">whitelist + transform</text>
+    </g>
+
+    <g transform="translate(450, 40)">
+      <rect width="190" height="65" class="module"/>
+      <text x="95" y="20" class="text bold" text-anchor="middle">Throttle</text>
+      <text x="95" y="38" class="small" text-anchor="middle">60 requests / minute</text>
+      <text x="95" y="53" class="small" text-anchor="middle">Auth: 5 req/min</text>
+    </g>
+
+    <g transform="translate(660, 40)">
+      <rect width="190" height="65" class="module"/>
+      <text x="95" y="20" class="text bold" text-anchor="middle">JWT + RolesGuard</text>
+      <text x="95" y="38" class="small" text-anchor="middle">Access token + Session</text>
+      <text x="95" y="53" class="small" text-anchor="middle">ADMIN bypasses all</text>
+    </g>
+
+    <g transform="translate(870, 40)">
+      <rect width="190" height="65" class="module"/>
+      <text x="95" y="20" class="text bold" text-anchor="middle">Response</text>
+      <text x="95" y="38" class="small" text-anchor="middle">{ success, data }</text>
+      <text x="95" y="53" class="small" text-anchor="middle">Global interceptor</text>
+    </g>
+
+    <g transform="translate(1080, 40)">
+      <rect width="190" height="65" class="module"/>
+      <text x="95" y="20" class="text bold" text-anchor="middle">Static /uploads</text>
+      <text x="95" y="38" class="small" text-anchor="middle">Tool images</text>
+      <text x="95" y="53" class="small" text-anchor="middle">Handover & return photos</text>
+    </g>
+  </g>
+
+  <!-- Arrow to modules -->
+  <path d="M700 315 L700 345" class="flow"/>
+
+  <!-- Modules Layer -->
+  <g transform="translate(50, 350)">
+    <rect width="1300" height="280" class="box" style="fill: #f0f4f8; stroke: #2c3e50; stroke-width: 2;"/>
+    <text x="650" y="25" class="subtitle" text-anchor="middle">NESTJS MODULES</text>
+
+    <!-- Auth Module -->
+    <g transform="translate(20, 40)">
+      <rect width="200" height="110" class="module"/>
+      <text x="100" y="20" class="text bold" text-anchor="middle">Auth</text>
+      <text x="100" y="35" class="small" text-anchor="middle">/auth</text>
+      <text x="100" y="52" class="small" text-anchor="middle">Register, then OTP</text>
+      <text x="100" y="67" class="small" text-anchor="middle">OTP opens a session</text>
+      <text x="100" y="82" class="small" text-anchor="middle">Same tokens as login</text>
+      <text x="100" y="97" class="small" text-anchor="middle">JWT needs a live Session</text>
+      <text x="100" y="112" class="small" text-anchor="middle">Pending signup held in memory</text>
+    </g>
+
+    <!-- Catalog Module -->
+    <g transform="translate(240, 40)">
+      <rect width="200" height="110" class="module"/>
+      <text x="100" y="20" class="text bold" text-anchor="middle">Catalog</text>
+      <text x="100" y="35" class="small" text-anchor="middle">/categories · /tools · /packages</text>
+      <text x="100" y="52" class="small" text-anchor="middle">Lists active tools</text>
+      <text x="100" y="67" class="small" text-anchor="middle">Rented-out tools stay listed</text>
+      <text x="100" y="82" class="small" text-anchor="middle">Expected return if ACTIVE copy</text>
+      <text x="100" y="97" class="small" text-anchor="middle">in the future</text>
+      <text x="100" y="112" class="small" text-anchor="middle">Cart hold is not a return</text>
+    </g>
+
+    <!-- Booking Module -->
+    <g transform="translate(460, 40)">
+      <rect width="200" height="110" class="module"/>
+      <text x="100" y="20" class="text bold" text-anchor="middle">Booking</text>
+      <text x="100" y="35" class="small" text-anchor="middle">/bookings · /admin/bookings</text>
+      <text x="100" y="52" class="small" text-anchor="middle">Cart hold, then confirm</text>
+      <text x="100" y="67" class="small" text-anchor="middle">Clock starts at handover</text>
+      <text x="100" y="82" class="small" text-anchor="middle">Hours: handover and return</text>
+      <text x="100" y="97" class="small" text-anchor="middle">Status "On the way" only after</text>
+      <text x="100" y="112" class="small" text-anchor="middle">driver name is saved</text>
+    </g>
+
+    <!-- Technician Module -->
+    <g transform="translate(680, 40)">
+      <rect width="200" height="110" class="module"/>
+      <text x="100" y="20" class="text bold" text-anchor="middle">Technician</text>
+      <text x="100" y="35" class="small" text-anchor="middle">/technician-requests</text>
+      <text x="100" y="52" class="small" text-anchor="middle">One fee per distinct tool</text>
+      <text x="100" y="67" class="small" text-anchor="middle">Hidden until the delay</text>
+      <text x="100" y="82" class="small" text-anchor="middle">after confirm</text>
+      <text x="100" y="97" class="small" text-anchor="middle">Atomic accept</text>
+      <text x="100" y="112" class="small" text-anchor="middle">Cancel closes the request</text>
+    </g>
+
+    <!-- Money Module -->
+    <g transform="translate(900, 40)">
+      <rect width="200" height="110" class="module"/>
+      <text x="100" y="20" class="text bold" text-anchor="middle">Money</text>
+      <text x="100" y="35" class="small" text-anchor="middle">/payments · /owner-earnings</text>
+      <text x="100" y="52" class="small" text-anchor="middle">Payments round to 5</text>
+      <text x="100" y="67" class="small" text-anchor="middle">Line amounts stay exact</text>
+      <text x="100" y="82" class="small" text-anchor="middle">Late fee after the grace</text>
+      <text x="100" y="97" class="small" text-anchor="middle">Deposit kept on major damage</text>
+      <text x="100" y="112" class="small" text-anchor="middle">Owner balance, then payout</text>
+    </g>
+
+    <!-- Admin Catalog Module -->
+    <g transform="translate(1120, 40)">
+      <rect width="160" height="110" class="module"/>
+      <text x="80" y="20" class="text bold" text-anchor="middle">Admin Catalog</text>
+      <text x="80" y="35" class="small" text-anchor="middle">/admin/…</text>
+      <text x="80" y="52" class="small" text-anchor="middle">Users and settings</text>
+      <text x="80" y="67" class="small" text-anchor="middle">Categories, tools, images</text>
+      <text x="80" y="82" class="small" text-anchor="middle">Packages and units</text>
+      <text x="80" y="97" class="small" text-anchor="middle">Manual unit status</text>
+      <text x="80" y="112" class="small" text-anchor="middle">Refused while RENTED</text>
+    </g>
+
+    <!-- Bottom row: Admin bookings, Payments, etc. -->
+    <g transform="translate(20, 165)">
+      <rect width="300" height="95" class="module"/>
+      <text x="150" y="20" class="text bold" text-anchor="middle">Admin Bookings</text>
+      <text x="150" y="38" class="small" text-anchor="middle">/admin/bookings</text>
+      <text x="150" y="55" class="small" text-anchor="middle">Handover starts clock, creates payments</text>
+      <text x="150" y="70" class="small" text-anchor="middle">Per-unit return with damage assessment</text>
+      <text x="150" y="85" class="small" text-anchor="middle">Lost/stolen marking, no-show, cancel</text>
+    </g>
+
+    <g transform="translate(340, 165)">
+      <rect width="300" height="95" class="module"/>
+      <text x="150" y="20" class="text bold" text-anchor="middle">Admin Technician</text>
+      <text x="150" y="38" class="small" text-anchor="middle">/admin/technician-assignments</text>
+      <text x="150" y="55" class="small" text-anchor="middle">List, filter by status/technician</text>
+      <text x="150" y="70" class="small" text-anchor="middle">Balances, pay, reopen</text>
+      <text x="150" y="85" class="small" text-anchor="middle">Conditional update prevents double-pay</text>
+    </g>
+
+    <g transform="translate(660, 165)">
+      <rect width="300" height="95" class="module"/>
+      <text x="150" y="20" class="text bold" text-anchor="middle">Admin Owner Earnings</text>
+      <text x="150" y="38" class="small" text-anchor="middle">/admin/owner-earnings</text>
+      <text x="150" y="55" class="small" text-anchor="middle">List earnings, balances, pay owner</text>
+      <text x="150" y="70" class="small" text-anchor="middle">OWNER_PAYOUT documentation (C59)</text>
+      <text x="150" y="85" class="small" text-anchor="middle">Booking writes both records</text>
+    </g>
+
+    <g transform="translate(980, 165)">
+      <rect width="300" height="95" class="module"/>
+      <text x="150" y="20" class="text bold" text-anchor="middle">Settings</text>
+      <text x="150" y="38" class="small" text-anchor="middle">/settings</text>
+      <text x="150" y="55" class="small" text-anchor="middle">Global config in Setting table</text>
+      <text x="150" y="70" class="small" text-anchor="middle">Grace period, business hours</text>
+      <text x="150" y="85" class="small" text-anchor="middle">Cart hold, technician delay</text>
+    </g>
+  </g>
+
+  <!-- Arrow to data layer -->
+  <path d="M700 630 L700 660" class="flow"/>
+
   <!-- Data Layer -->
-  <rect x="50" y="530" width="700" height="60" class="layer"/>
-  <text x="400" y="555" class="text title" text-anchor="middle">Data Layer</text>
-  <rect x="150" y="540" width="150" height="35" class="db"/>
-  <text x="225" y="560" class="text" text-anchor="middle">PostgreSQL</text>
-  <text x="225" y="575" class="text" text-anchor="middle">(Prisma ORM)</text>
-  <rect x="330" y="540" width="150" height="35" class="db"/>
-  <text x="405" y="560" class="text" text-anchor="middle">Redis Cache</text>
-  <text x="405" y="575" class="text" text-anchor="middle">Sessions, Rate Limit</text>
-  <rect x="510" y="540" width="150" height="35" class="ext"/>
-  <text x="585" y="560" class="text" text-anchor="middle">File Storage</text>
-  <text x="585" y="575" class="text" text-anchor="middle">(Local/S3)</text>
-  
-  <!-- Arrows -->
-  <path d="M400 130 L400 160" class="arrow"/>
-  <path d="M400 220 L400 260" class="arrow"/>
-  <path d="M170 400 L170 420" class="arrow"/>
-  <path d="M370 400 L370 420" class="arrow"/>
-  <path d="M570 400 L570 420" class="arrow"/>
-  <path d="M225 530 L225 540" class="arrow"/>
-  <path d="M405 530 L405 540" class="arrow"/>
-  <path d="M585 530 L585 540" class="arrow"/>
-  
-  <!-- External Services -->
-  <rect x="680" y="300" width="80" height="120" class="ext"/>
-  <text x="720" y="325" class="text title" text-anchor="middle">External</text>
-  <text x="720" y="350" class="text" text-anchor="middle">OTP SMS</text>
-  <text x="720" y="370" class="text" text-anchor="middle">Payment GW</text>
-  <text x="720" y="390" class="text" text-anchor="middle">Maps API</text>
+  <g transform="translate(50, 665)">
+    <rect width="1300" height="140" class="box" style="fill: #f0f4f8; stroke: #2c3e50; stroke-width: 2;"/>
+    <text x="650" y="25" class="subtitle" text-anchor="middle">DATA LAYER</text>
+
+    <!-- PostgreSQL -->
+    <g transform="translate(30, 40)">
+      <rect width="600" height="85" class="data"/>
+      <text x="300" y="20" class="text bold" text-anchor="middle">PostgreSQL · Prisma ORM</text>
+      <text x="300" y="40" class="small" text-anchor="middle">User, Session, Category, Tool, ToolUnit, ToolImage, Package</text>
+      <text x="300" y="55" class="small" text-anchor="middle">Booking, BookingItem, BookingDelivery, Inspection</text>
+      <text x="300" y="70" class="small" text-anchor="middle">TechnicianAssignment, Payment, OwnerEarning, Setting</text>
+    </g>
+
+    <!-- Redis -->
+    <g transform="translate(650, 40)">
+      <rect width="300" height="85" class="data" style="fill: #fce4ec; stroke: #c2185b;"/>
+      <text x="150" y="20" class="text bold" text-anchor="middle">Redis</text>
+      <text x="150" y="40" class="small" text-anchor="middle">Category list cache</text>
+      <text x="150" y="55" class="small" text-anchor="middle">namespace: khan</text>
+      <text x="150" y="70" class="small" text-anchor="middle">Sessions, rate limiting</text>
+    </g>
+
+    <!-- File Storage -->
+    <g transform="translate(970, 40)">
+      <rect width="300" height="85" class="data" style="fill: #e8f5e9; stroke: #2e7d32;"/>
+      <text x="150" y="20" class="text bold" text-anchor="middle">File Storage (uploads/)</text>
+      <text x="150" y="40" class="small" text-anchor="middle">Tool images</text>
+      <text x="150" y="55" class="small" text-anchor="middle">Handover & return photos</text>
+      <text x="150" y="70" class="small" text-anchor="middle">Local disk / S3 (configurable)</text>
+    </g>
+  </g>
+
+  <!-- Rental Path Flow -->
+  <g transform="translate(50, 825)">
+    <rect width="1300" height="70" class="box" style="fill: #f5f5f5; stroke: #999;"/>
+    <text x="650" y="20" class="subtitle" text-anchor="middle">RENTAL PATH (Booking Lifecycle)</text>
+    <text x="100" y="45" class="text bold">INCART</text>
+    <text x="100" y="60" class="small">hold, copies stay free</text>
+    <path d="M180 50 L220 50" class="flow"/>
+    <text x="240" y="45" class="text bold">CONFIRMED</text>
+    <text x="240" y="60" class="small">message, clock not started</text>
+    <path d="M330 50 L370 50" class="flow"/>
+    <text x="390" y="45" class="text bold">ACTIVE</text>
+    <text x="390" y="60" class="small">handover starts the clock</text>
+    <path d="M480 50 L520 50" class="flow"/>
+    <text x="540" y="45" class="text bold">RETURNED</text>
+    <text x="540" y="60" class="small">fees, deposit, payout</text>
+    <text x="720" y="45" class="small" font-weight="bold">From CONFIRMED: cancel inside the window frees the copies.</text>
+    <text x="720" y="60" class="small">Roles: CUSTOMER, ADMIN, OWNER, TECHNICIAN. Admin routes under /admin. ADMIN bypasses role list.</text>
+  </g>
+
+  <!-- Footer -->
+  <g transform="translate(50, 915)">
+    <text x="0" y="15" class="small" font-weight="bold">Key Notes:</text>
+    <text x="0" y="30" class="small">• No WebSocket and no scheduled jobs. Booking is the writer for payments and owner earnings.</text>
+    <text x="0" y="45" class="small">• Admin routes live under /admin prefix. ADMIN role bypasses all @Roles checks.</text>
+    <text x="0" y="60" class="small">• Categories cached in Redis. Cart hold is 5 minutes (not a return).</text>
+  </g>
 </svg>
