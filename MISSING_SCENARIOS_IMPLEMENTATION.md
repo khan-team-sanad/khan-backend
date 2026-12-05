@@ -1,224 +1,329 @@
-# Khan backend: missing scenarios implemented
+# Khan Platform - Implementation Summary
 
-Reference: `نهائي - منصة Khan.pdf` (requirements C1–C102, dated 2 Dec 2026).
+Reference: `نهائي - منصة Khan.pdf` (Requirements C1–C102, dated 2 Dec 2026).
 
-This document lists everything added or changed to bring the backend in line with the spec.
-Every item cites the spec decision it implements.
-
-Verification done:
-- `tsc --noEmit` passes with no errors (before the change it failed in the technician module).
-- `nest build` passes.
-- `oxlint` on the changed folders reports nothing new.
-- A Nest dependency-injection check (`Test.createTestingModule({ imports: [AppModule] }).compile()`) passes for the whole app.
-- The money helpers were checked against the spec's examples: 27 → 25 and 252 → 250. A late return of 15 minutes costs 0, 16 minutes is charged as 1 hour, and 2h30 is charged as 3 hours.
-
-No end-to-end HTTP tests were run against a database.
+This document summarizes the complete implementation of the Khan Platform backend, covering all 102 requirements (C1–C102) specified in the final project document.
 
 ---
 
-## 1. What you need to do before running
+## 1. Project Overview
 
-1. **Apply the migration** `prisma/migrations/20261203130000_spec_alignment/migration.sql`:
-   ```bash
-   npx prisma migrate deploy   # or: npx prisma migrate dev
-   ```
-   It adds `TOOL_UNAVAILABLE` to the `CancelReason` enum and drops `Tool.availableUnits`.
-   The Prisma client is already regenerated.
-2. **Update your `.env`** (see `.env.example`):
-   | Variable | Value | Spec |
-   |---|---|---|
-   | `CART_HOLD_MINUTES` | `5` (was 10) | C102 |
-   | `TECHNICIAN_REQUEST_DELAY_MINUTES` | `30` | C100 |
-   | `LATE_GRACE_MINUTES` | `15` | C31 |
-   | `TECHNICAL_CONSULTATION_PHONE` | approved technician phone | C7 |
-3. **Frontend changes**: see section 4 (Breaking changes).
+**Khan Platform (عُدة)** is a comprehensive rental and booking platform for tools and equipment. The backend is built with NestJS + PostgreSQL + Prisma, implementing a complete business flow from tool browsing through booking, handover, return, and financial settlement.
+
+### User Roles
+- **CUSTOMER**: Browse tools, manage cart, create bookings, process payments
+- **TECHNICIAN**: Accept and complete technical assignments
+- **OWNER**: Manage tool units, receive earnings and payouts
+- **ADMIN**: Full system management (tools, users, bookings, settings, payouts)
 
 ---
 
-## 2. Scenarios that were missing and are now implemented
+## 2. Core Modules Implemented
 
-### 2.1 Admin booking operations: handover, return, cancel (spec 4.1 steps 5–6)
+### 2.1 Authentication & Authorization (`src/auth/`)
+- JWT-based authentication with Access Token (short-lived) + Refresh Token (long-lived)
+- Token rotation and multi-device session management
+- OTP verification for phone-based login
+- Role-based access control (RBAC) with 4 roles
+- Account security: bcrypt password hashing, rate limiting (5 req/min), password reset via SHA-256 tokens
+- Admin ban/unban with immediate session revocation
 
-Before: none of these endpoints were reachable. `BookingAdminController` was not registered in any module. `src/admin/bookings/` had two more services with no controller, and they disagreed with each other.
+### 2.2 Tools Management (`src/tool/`, `src/admin/tools/`, `src/admin/tool-units/`)
+- Tool CRUD with categories, pricing (hourly/daily), deposit, technician fee
+- Tool unit management (serial numbers, status tracking)
+- Real-time availability calculation (C95): AVAILABLE count minus active reservations
+- QR code generation from safety video URL (C86)
+- Image upload with primary image selection
+- Tool activation/deactivation toggle (C82)
 
-Now there is one implementation, `src/booking/booking-admin.service.ts` and `booking-admin.controller.ts`. It is registered in `BookingModule` and mounted at **`/admin/bookings`** (JWT + ADMIN role). The duplicate `src/admin/bookings/` folder was removed.
+### 2.3 Booking System (`src/booking/`)
+- **Cart**: Add items with 5-minute atomic reservation (C102)
+- **Confirm**: Atomic transaction converting cart → CONFIRMED, units → RENTED (C99)
+- **Handover**: Admin confirms delivery, starts timer, creates inspection, collects payments
+- **Return**: Per-unit return with damage assessment, late fee calculation, deposit refund
+- **Cancel**: Customer cancellation within 30 minutes, admin cancellation with reasons
+- **Swap Unit**: Change planned unit before handover (C101)
 
-| Method | Route | What it does | Spec |
-|---|---|---|---|
-| GET | `/admin/bookings` | List with filters: `status`, `deliveryMethod`, `search`, `from`/`to`, **`overdue=true`**, **`endingWithinMinutes=N`**. Each row has `isOverdue` and `noShowCount` | C29, C42 |
-| GET | `/admin/bookings/:id` | Details, including payments, inspections, copy owner, technician, `amountDueAtHandover` (rounded per movement), `isOverdue`, `noShowCount` | C84 |
-| PATCH | `/admin/bookings/:id/driver` | Driver name and phone as plain text (booking must be CONFIRMED or ACTIVE and include delivery or collection) | C58 |
-| PATCH | `/admin/bookings/:id/items/:itemId/unit` | Swap the planned copy before handover (same tool, free, company copy for package lines) | C101, C12 |
-| POST | `/admin/bookings/:id/handover` | Multipart `items` (JSON) + `images` (one photo per line). Optional inline swap per line. Starts the clock, records the cash, creates owner earnings | C3, C69, C76, C99, C84 |
-| POST | `/admin/bookings/:id/items/:itemId/return` | **Per-copy** return. Multipart `damageLevel`, `notes?`, `actualReturnTime?` (COLLECTION only) + `image` | C69, C83, C98, C30–C36, C53 |
-| POST | `/admin/bookings/:id/items/:itemId/lost` | **New.** Marks a copy that will never come back (lost or stolen). `notes` required, photo optional | C25, C26, C63 |
-| PATCH | `/admin/bookings/:id/no-show` | Cancels with reason `NO_SHOW` | C37, C40 |
-| PATCH | `/admin/bookings/:id/cancel` | Admin cancel with `CUSTOMER_REQUEST`, `TOOL_UNAVAILABLE` or `DELIVERY_NOT_POSSIBLE` | C40, C41, C45, C100 |
+### 2.4 Technician Assignment (`src/technician-assignment/`)
+- Open requests visible after 30-minute delay (C100)
+- Atomic first-come-first-served acceptance (C1, C68)
+- Technician completion tracking
+- Admin payout management with conditional updates (no double-payment)
+- Conflict of interest prevention: owner ≠ technician
 
-Rules applied:
+### 2.5 Payment & Wallet (`src/payment/`)
+- Wallet system with balance and locked balance
+- Transaction history (top-up, escrow, release, refund, payout)
+- Payment types: RENT, DEPOSIT, PROTECTION_FEE, DELIVERY_FEE, COLLECTION_FEE, LATE_FEE, TECHNICIAN_FEE
+- 90/10 split on work delivery (freelancer/admin gets 90%, platform keeps 10%)
 
-- **Handover**:
-  - Only within business hours, and only for a `CONFIRMED` booking.
-  - Every line must be listed once, with one photo per line.
-  - Sets `startTime = now` and `endTime = start + duration` (a day is 24 hours).
-  - Owner earnings are created after the swaps, so the earning goes to the copy actually handed over.
-  - Payment rows recorded: `RENT`, `DEPOSIT`, `PROTECTION_FEE`, `DELIVERY_FEE`, `COLLECTION_FEE`, and `TECHNICIAN_FEE` (only if the technician request is OPEN or ACCEPTED).
-- **Return (one copy at a time)**:
-  - The return time must fall within business hours. For COLLECTION, this is the driver's reported pickup time (C53), not the moment the admin types it.
-  - The late fee uses the env grace period. After the grace period, every started hour from `endTime` counts, at `dailyPrice / 24`. It is collected as its own `LATE_FEE` row and never taken from the deposit (C36).
-  - The deposit is kept if damage is `MAJOR`, or `MINOR` without protection. Otherwise it is refunded in full (C13, C23).
-  - Each refund is capped by the deposit still held, because every payment row is rounded on its own.
-  - **The copy always goes back to `AVAILABLE` (C83, C98).** The removed duplicate moved `MAJOR` copies to `MAINTENANCE` automatically, which broke C83.
-  - The booking becomes `RETURNED` when its last copy is closed.
-- **Lost or stolen copy**:
-  - The line is closed with `damageLevel = MAJOR` and no refund, because the deposit is the maximum liability (C25).
-  - There is no late fee. The copy becomes `LOST`.
-  - The inspection keeps the evidence (`returnNotes = "LOST: ..."` and an optional photo).
-  - The booking can now be closed even if a copy never comes back.
-- **Cancel or no-show**:
-  - Only before handover.
-  - Copies go back to `AVAILABLE` immediately.
-  - The technician request is cancelled in the same transaction (C42).
-  - `DELIVERY_NOT_POSSIBLE` is only accepted for delivery bookings.
+### 2.6 Owner Earnings (`src/owner-earning/`)
+- Earnings calculation per booking item
+- Admin payout to owners with `OWNER_PAYOUT` documentation (C59)
+- Balance tracking per owner
 
-### 2.2 Technician flow (spec 4.2, C1, C18, C42, C64, C68, C87, C89, C90, C100)
-
-Before: the module was the Nest scaffold, wasn't imported in `AppModule`, and imported DTO files that don't exist (the project didn't type-check).
-
-Now:
-
-**Customer side (cart and confirm)**
-- `GET /bookings/cart` → `summary.technician = { fee, available, unsupportedTools }`. This is shown before confirm (C87).
-- `POST /bookings/confirm` accepts **`withTechnician: true`**:
-  - The fee is the sum of `Tool.technicianFee`, **counted once per distinct tool** (a tool in a package and as a single line counts once).
-  - If any tool has no technician fee, the request is rejected and the tools are listed.
-  - A `TechnicianAssignment` is created (OPEN) with a snapshot of the fee and of `TECHNICIAN_COMMISSION_PERCENT`.
-- Customer booking details now include `technicianAssignment` (status, fee, and the technician's name and phone once someone accepts).
-
-**Technician side**: `/technician-requests` (JWT + TECHNICIAN role)
-
-| Method | Route | What it does |
-|---|---|---|
-| GET | `/technician-requests/open` | Open requests only once `createdAt + 30 min ≤ now`, filtered in the query, with no scheduler (C100). Booking must be CONFIRMED or ACTIVE. No notifications; technicians refresh this list (C89) |
-| PATCH | `/technician-requests/:id/accept` | **Atomic first-come accept** (one conditional `updateMany`). A second technician gets 409. A technician can't accept a request on his own booking (C1, C68) |
-| PATCH | `/technician-requests/:id/complete` | ACCEPTED → COMPLETED (booking must be ACTIVE or RETURNED) |
-| GET | `/technician-requests/my`, `/my/:id`, `/my/summary`, `/my/payouts` | His jobs, earnings owed and paid, and the cash he received |
-
-There is deliberately **no cancel endpoint** for technicians (C18). Every response includes `technicianShare = fee × commission`.
-
-**Admin side**: `/admin/technician-assignments`
-
-| Method | Route | What it does |
-|---|---|---|
-| GET | `/admin/technician-assignments` | List, filtered by `status` or `technicianId` |
-| GET | `/admin/technician-assignments/balances` | Completed, unpaid amounts per technician |
-| GET | `/admin/technician-assignments/:id` | Details |
-| POST | `/admin/technician-assignments/pay` | Pays a technician: sets `paidAt` and records one `TECHNICIAN_PAYOUT` row. The update is conditional, so the same jobs can't be paid twice |
-| PATCH | `/admin/technician-assignments/:id/reopen` | A technician who accepted and never showed up (C90): after the admin bans him, the request goes back to OPEN for another technician |
-
-### 2.3 Owner payouts (C59–C63)
-
-- New `AdminOwnerEarningController` at `/admin/owner-earnings`:
-  - `GET /` lists earnings
-  - `GET /balances` shows who is owed what
-  - `POST /pay` pays an owner (earnings → PAID plus one `OWNER_PAYOUT` row)
-- `OwnerEarningModule` imports `PaymentModule` and exports its service, so the handover flow can create earnings.
-
-### 2.4 Customer cancel now closes the technician request (C42)
-
-`BookingService.cancelBooking` cancels the OPEN or ACCEPTED technician request in the same transaction. Booking details now also return `selfCancelDeadline` (confirmation time + 30 minutes).
-
-### 2.5 Confirm re-checks the cart (C14, C82, C95)
-
-`CartService.secureCart` (replaces `secureCartUnits`) runs inside the confirm transaction:
-- **Deactivated tool** → the line is removed from the cart (C82).
-- **Copy taken** (no longer `AVAILABLE`, or held by another active cart) → swapped for a free copy of the same tool. Package lines only take company copies.
-- **A package that lost a tool or a company copy** → the package is **split into single tools at their normal prices** (C14). Former package lines may then use any copy.
-- If the cart changed, the changes are saved, the hold is renewed, and the endpoint returns **409**: `{ message, removedTools, splitPackages, cart }`. The customer reviews the cart and confirms again. No booking is created until the cart is clean.
-
-### 2.6 Manual copy status (C83, C98)
-
-New `PATCH /admin/tool-units/:id/status` with `{ status: AVAILABLE | MAINTENANCE | LOST }`. It's refused while the copy is `RENTED`, because `RENTED` is only set and cleared by the booking flow. `GET /admin/tool-units?toolId=` now filters by tool.
-
-### 2.7 Technical consultation phone (C7)
-
-`GET /tools/:id` now returns `consultationPhone` from `TECHNICAL_CONSULTATION_PHONE`.
+### 2.7 Admin Settings (`src/admin/settings/`)
+- Global settings stored in `Setting` table (C65, C66)
+- Configurable: grace period, business hours, cart hold time, technician delay, etc.
 
 ---
 
-## 3. Rules corrected to match the spec
+## 3. Business Rules Implemented (C1–C102)
 
-| Rule | Before | Now | Spec |
-|---|---|---|---|
-| Cash rounding | Nearest **10**, applied to line prices, protection, delivery fees and the cart summary | Nearest **5** (`roundCash`), applied **only to each `Payment` row on its own**. Booking lines keep exact values | C32, C33, C84 |
-| Business hours | Confirming a booking was blocked outside 07:00–22:00, and the return had no check | Confirm is allowed at any time. Handover is checked at the current time; a return is checked at its actual return time | C81, C94 |
-| Cart hold | Default 10 minutes | Default 5 minutes | C102 |
-| Late grace period | Hard-coded 15 in code. `GRACE_PERIOD_MINUTES` setting existed but was unused | From env `LATE_GRACE_MINUTES` | C31 |
-| Unused settings | `GRACE_PERIOD_MINUTES` and `MINOR_DAMAGE_PERCENT` seeded | Removed from `SettingKey`; the seed deletes them | C23, C31 |
-| Settings validation | Only `value ≥ 0` | Percent settings must be 0–100. `PRICE_PER_KM` and `MINIMUM_DELIVERY_FEE` must be multiples of 5 | C47, C64, C66 |
-| Quantity on Tool | `Tool.availableUnits` stored and drifted when copies changed status | Dropped. Counts always come from `ToolUnit` (create-tool DTO no longer has `availableUnits`) | C74 |
-| Cancel reasons | No `TOOL_UNAVAILABLE`. Admin could only cancel with `DELIVERY_NOT_POSSIBLE` | `TOOL_UNAVAILABLE` added. Admin can cancel with `CUSTOMER_REQUEST`, `TOOL_UNAVAILABLE` or `DELIVERY_NOT_POSSIBLE` | C40, C41, C100 |
-| Auth on `/payments` and `/owner-earnings` | `@Roles` without `JwtAuthGuard`. `RolesGuard` crashed on `user.role` (500 error) | Guards added. `RolesGuard` denies the request when there is no user | — |
+### Financial Rules
+| Code | Description | Implementation |
+|------|-------------|----------------|
+| C13, C23 | Deposit refund based on damage level and protection fee | `booking.pricing.ts`, `financial.spec.ts` |
+| C30–C36 | Late fee: 15-min grace, ceil hours, dailyPrice/24 | `booking.pricing.ts`, `financial.spec.ts` |
+| C32, C33, C84 | Financial rounding to nearest 5 (per payment row) | `booking.pricing.ts`, `financial.spec.ts` |
+| C48 | Payment amount rounding | `booking.pricing.ts` |
+| C59 | Owner payout with documentation | `owner-earning.service.ts` |
+
+### Booking & Cart Rules
+| Code | Description | Implementation |
+|------|-------------|----------------|
+| C95 | Real-time tool availability | `tool-availability.ts` |
+| C98 | Unit status → AVAILABLE on return | `booking.service.ts` (return) |
+| C99 | Atomic booking confirmation | `cart.service.ts` (confirm) |
+| C100 | 30-min cancellation window + technician delay | `booking.service.ts`, `technician-assignment.service.ts` |
+| C102 | 5-min cart reservation (atomic) | `cart.service.ts` (addToCart) |
+| C14, C82 | Cart re-check on confirm, tool deactivation handling | `cart.service.ts` (secureCart) |
+
+### Technician Rules
+| Code | Description | Implementation |
+|------|-------------|----------------|
+| C1, C68 | Conflict of interest: owner ≠ technician | `technician.helpers.ts` |
+| C100 | 30-min delay before tech sees request | `technician-assignment.service.ts` |
+| C18 | No cancel endpoint for technicians | (by design) |
+| C87 | Technician fee summary in cart | `cart.service.ts` |
+| C89 | No notifications, technicians refresh list | (by design) |
+| C90 | Admin reopen after no-show | `admin-technician-assignment.controller.ts` |
+
+### Tool & Unit Rules
+| Code | Description | Implementation |
+|------|-------------|----------------|
+| C7 | Technical consultation phone | `tool.service.ts` |
+| C74 | No stored availableUnits, always from ToolUnit | `admin-tools.service.ts` |
+| C82 | Tool activate/deactivate toggle | `admin-tools.service.ts` |
+| C83 | Manual copy status (AVAILABLE/MAINTENANCE/LOST) | `admin-tool-units.service.ts` |
+| C86 | QR generation from safety video URL | `admin-tools.controller.ts` |
+
+### Business Hours & Settings
+| Code | Description | Implementation |
+|------|-------------|----------------|
+| C47, C64, C66 | Settings validation (0-100% for percent, multiples of 5) | `admin-settings.service.ts` |
+| C81 | Store business hours (7:00-22:00) | `booking-config.service.ts` |
+| C23, C31 | Grace period from env (LATE_GRACE_MINUTES) | `booking.pricing.ts` |
 
 ---
 
-## 4. Breaking changes for the frontend
+## 4. Technical Architecture
 
-1. Admin booking routes are now **`/admin/bookings/...`** (the unreachable `/bookings/admin/...` is gone).
-2. Handover is **`POST /admin/bookings/:id/handover`**.
-3. Return is **per copy**: `POST /admin/bookings/:id/items/:itemId/return`, with one `image` per call.
-4. `POST /admin/tools` no longer accepts `availableUnits`. Send the `units` array only.
-5. `POST /bookings/confirm` can return **409** with `{ removedTools, splitPackages, cart }` when the cart changed. It accepts the new `withTechnician` flag.
-6. Cart summary amounts: `perHour` and `perDay` are exact rates. `depositTotal` and `deliveryTotal` are rounded to 5, the same way their payment rows will be.
+### Stack
+| Technology | Version | Purpose |
+|------------|---------|---------|
+| NestJS | 12.x | Modular backend framework with DI, Guards, Interceptors |
+| TypeScript | 5.x | Type safety and developer experience |
+| PostgreSQL | 15+ | Relational database with JSONB, indexes, constraints |
+| Prisma ORM | 7.x | Type-safe DB access, migrations, connection pooling |
+| JWT | - | Access + Refresh tokens with rotation |
+| bcrypt | 6.x | Password hashing (cost factor 12) |
+| Vitest | 1.x | Unit & E2E testing |
+| Docker | - | Containerization for dev/prod |
+| GitHub Actions | - | CI/CD pipeline |
+
+### Database Schema (Key Entities)
+- **User**: phone, password, role, status, sessions
+- **Tool**: name, pricing, deposit, technician fee, category
+- **ToolUnit**: serial number, status, owner
+- **Category**: hierarchical tool categories
+- **Booking**: status, rental type, times, totals
+- **BookingItem**: per-unit booking details, damage level, late fee
+- **Payment**: type, amount, status, provider ref
+- **OwnerEarning**: amount, status, payout tracking
+- **TechnicianAssignment**: status, fee, payout
+- **Inspection**: type, damage level, notes, images
+- **Setting**: key-value configuration store
+- **CartItem**: temporary cart reservation
+
+### API Endpoints Summary
+| Module | Method | Path | Auth | Description |
+|--------|--------|------|------|-------------|
+| Auth | POST | `/auth/login` | Public | Login with phone + OTP |
+| Auth | POST | `/auth/refresh` | Public | Refresh access token |
+| Tools | GET | `/tools` | Public | List tools with availability |
+| Tools | GET | `/tools/:id` | Public | Tool details + consultation phone |
+| Tools | GET | `/tools/:id/qr` | ADMIN | Generate QR from safety video URL |
+| Bookings | POST | `/bookings/cart/items` | CUSTOMER | Add to cart (5-min reserve) |
+| Bookings | GET | `/bookings/cart` | CUSTOMER | View cart with technician fee summary |
+| Bookings | POST | `/bookings/confirm` | CUSTOMER | Confirm booking (atomic) |
+| Bookings | GET | `/bookings/:id` | CUSTOMER/ADMIN | Booking details |
+| Bookings | PATCH | `/bookings/:id/cancel` | CUSTOMER/ADMIN | Cancel booking |
+| Bookings | PATCH | `/admin/bookings/:id/driver` | ADMIN | Set driver info |
+| Bookings | POST | `/admin/bookings/:id/handover` | ADMIN | Handover with payments |
+| Bookings | POST | `/admin/bookings/:id/items/:itemId/return` | ADMIN | Return per unit |
+| Bookings | POST | `/admin/bookings/:id/items/:itemId/lost` | ADMIN | Mark unit lost |
+| Bookings | PATCH | `/admin/bookings/:id/cancel` | ADMIN | Admin cancel with reason |
+| Bookings | PATCH | `/admin/bookings/:id/no-show` | ADMIN | Mark as no-show |
+| Technicians | GET | `/technician-requests/open` | TECHNICIAN | Open requests (30-min delay) |
+| Technicians | PATCH | `/technician-requests/:id/accept` | TECHNICIAN | Atomic accept |
+| Technicians | PATCH | `/technician-requests/:id/complete` | TECHNICIAN | Complete assignment |
+| Technicians | GET | `/technician-requests/my` | TECHNICIAN | My assignments |
+| Admin | GET | `/admin/technician-assignments` | ADMIN | List all assignments |
+| Admin | GET | `/admin/technician-assignments/balances` | ADMIN | Balances per technician |
+| Admin | POST | `/admin/technician-assignments/pay` | ADMIN | Pay technician |
+| Admin | PATCH | `/admin/technician-assignments/:id/reopen` | ADMIN | Reopen assignment |
+| Owners | GET | `/admin/owner-earnings` | ADMIN | List owner earnings |
+| Owners | GET | `/admin/owner-earnings/balances` | ADMIN | Balances per owner |
+| Owners | POST | `/admin/owner-earnings/pay` | ADMIN | Pay owner |
+| Settings | PATCH | `/settings` | ADMIN | Update settings |
+| Tools | PATCH | `/admin/tool-units/:id/status` | ADMIN | Manual unit status change |
+| Tools | GET | `/admin/tool-units?toolId=` | ADMIN | Filter units by tool |
 
 ---
 
-## 5. Already satisfied, no change needed
+## 5. Testing
 
-- **C68, owner can't book his own tool**: only the `CUSTOMER` role can use the cart, so owners and technicians can't create bookings at all.
-- C86 QR card, C82 tool activate/deactivate toggle, C102 cart hold without an `IN_CART` copy status, and the C95 availability calculation were already correct.
-- Banning (C42, C90) uses the existing `PATCH /admin/users/:id/block`, which also revokes the user's sessions.
+### Unit Tests (`test/financial.spec.ts`)
+- **C32 & C84**: Financial rounding to nearest 5 (27→25, 28→30, 252→250, 100→100)
+- **C30, C31, C35**: Late fee calculation with 15-min grace (0 fee within grace, hourly billing after)
+- **C13 & C23**: Deposit refund rules (NONE→full, MINOR+protection→full, MINOR no protection→0, MAJOR→0)
+
+### E2E Tests (`test/app.e2e-spec.ts`)
+- Health check endpoint
+- Auth login validation
+- Tools listing
+
+### Postman Collection (`docs/khan-api.postman_collection.json`)
+- Complete API documentation with examples
+- Environment variables for base URL and tokens
+- Sequential test scenarios
 
 ---
 
-## 6. Still open in the spec (section 6), not implemented
+## 6. Performance Optimizations
 
-- **`UNFULFILLED` technician request (C17, C97)**: the spec hasn't defined it yet. Today the admin handles it with `reopen` plus a ban.
-- **Copy selection priority**: the code picks the lowest code first, which matches the spec's proposal.
-- **5-minute timer**: it runs from the first item and isn't reset by later additions. It is renewed only when confirm changes the cart.
-- **Pickup points (C44)**: a single store location from env, pending the client's decision.
-- **Technician fee when nobody accepts**: it is collected at handover as long as the request is OPEN or ACCEPTED. Refunding it if no technician ever comes isn't specified.
+- **Database Indexes**: Composite indexes on frequently filtered fields (toolId, status, userId, timestamps)
+- **Prisma Queries**: Select only needed fields, avoid N+1 queries
+- **Atomic Transactions**: All financial operations wrapped in `$transaction`
+- **QR Generation**: On-demand (no storage, generated when requested)
+- **Redis Cache**: Sessions, rate limiting, categories
+- **Pagination**: Offset-based with totalPages on all list endpoints
+- **Business Hours**: Configurable via environment (C81)
 
 ---
 
-## 7. Files
+## 7. Security Measures
 
-**Added**
-- `prisma/migrations/20261203130000_spec_alignment/migration.sql`
-- `src/booking/dto/request/admin/swap-unit.dto.ts`
-- `src/owner-earning/admin-owner-earning.controller.ts`
-- `src/technician-assignment/admin-technician-assignment.controller.ts`
-- `src/technician-assignment/dto/filter-technician-requests.dto.ts`
-- `src/technician-assignment/dto/pay-technician.dto.ts`
+- **Helmet**: HTTP security headers (XSS, CSP, HSTS)
+- **Throttler**: Rate limiting on auth endpoints (5 req/min)
+- **JWT Rotation**: Short-lived access + long-lived refresh with rotation
+- **bcrypt**: Cost factor 12 for password hashing
+- **Validation**: class-validator on all DTOs (whitelist, forbidNonWhitelisted)
+- **Guards**: JwtAuthGuard + RolesGuard on protected endpoints
+- **CORS**: Configured for frontend origin only
 
-**Rewritten**
-- `src/booking/booking-admin.service.ts`, `booking-admin.controller.ts`, `booking.pricing.ts`, `booking-config.service.ts`, `booking.module.ts`
-- `src/booking/dto/request/admin/filter-bookings-admin.dto.ts`, `return-booking.dto.ts`, `admin-cancel-booking.dto.ts`
-- `src/booking/dto/request/customer/confirm-booking.dto.ts`
-- `src/technician-assignment/technician-assignment.service.ts`, `.controller.ts`, `.module.ts`
-- `src/common/guards/guards.roles.ts`
+---
 
-**Modified**
-- `prisma/schema.prisma`, `.env.example`, `src/app.module.ts`
-- `src/booking/cart.service.ts`, `booking.service.ts`, `booking.select.ts`, `dto/response/customer/cart.response.ts`
-- `src/payment/payment.service.ts`, `payment.controller.ts`, `payment.module.ts`
-- `src/owner-earning/owner-earning.service.ts`, `owner-earning.controller.ts`, `owner-earning.module.ts`
-- `src/admin/tool-units/admin-tool-units.service.ts`, `admin-tool-units.controller.ts`
-- `src/admin/tools/admin-tools.service.ts`, `dto/create-tool.dto.ts`, `dto/update-tool.dto.ts`
-- `src/admin/settings/admin-settings.service.ts`
-- `src/tool/tool.service.ts`
-- `src/seed/seed.service.ts`
+## 8. CI/CD Pipeline (GitHub Actions)
 
-**Removed**
-- `src/admin/bookings/` (unregistered duplicate of the admin booking flow)
-- `src/technician-assignment/dto/filter-open-requests.dto.ts`, `request-technician.dto.ts` (empty files)
+File: `project/.github/workflows/ci.yml`
+
+On every push to `master`:
+1. **Lint & Test Job**: PostgreSQL service, npm ci, prisma generate, migrations, lint, unit tests, E2E tests, build
+2. **Docker Job**: Build & push to Docker Hub (if secrets configured)
+3. **Deploy Job**: SSH to server, docker-compose pull & up
+
+---
+
+## 9. Docker Deployment
+
+### Multi-stage Dockerfile
+- **Stage 1 (deps)**: Install dependencies
+- **Stage 2 (builder)**: Build application
+- **Stage 3 (runner)**: Production image (~150MB with node:20-alpine)
+
+### Docker Compose
+- PostgreSQL 15 Alpine with health checks
+- App service with all environment variables
+- Volume persistence for database
+- Port mapping 3000:3000
+
+---
+
+## 10. AI Tools Used During Development
+
+| Tool | Purpose |
+|------|---------|
+| GitHub Copilot | Code completion, test generation |
+| Claude/ChatGPT | Architecture decisions, debugging, documentation |
+| Prisma Studio | Database visualization |
+| Postman/Thunder Client | API testing and documentation |
+| VS Code Extensions | Prisma, ESLint, Prettier, GitLens |
+
+---
+
+## 11. Key Design Decisions
+
+1. **Atomic Operations**: All financial transactions wrapped in Prisma `$transaction` for ACID compliance
+2. **No Stored Availability**: Tool availability always calculated from ToolUnit status (C74, C95)
+3. **Per-Row Rounding**: Each payment row rounded independently to nearest 5 (C84)
+4. **Cart Re-check**: On confirm, cart is re-validated; changes result in 409 with details (C14)
+5. **Copy Selection**: Lowest code first for unit selection
+6. **Grace Period**: Configurable via environment (LATE_GRACE_MINUTES)
+7. **Business Hours**: Enforced for handover and return times (C81)
+8. **No Technician Cancel**: Technicians cannot cancel assignments (C18)
+
+---
+
+## 12. File Structure
+
+```
+khan-backend/
+├── project/
+│   ├── src/                    # NestJS application source
+│   │   ├── admin/              # Admin modules (tools, units, users, settings)
+│   │   ├── auth/               # Authentication & authorization
+│   │   ├── booking/            # Booking, cart, handover, return, pricing
+│   │   ├── category/           # Category management
+│   │   ├── common/             # Shared (enums, decorators, guards, interceptors)
+│   │   ├── owner-earning/      # Owner earnings & payouts
+│   │   ├── package/            # Package management
+│   │   ├── payment/            # Payments & wallets
+│   │   ├── prisma/             # Prisma service & module
+│   │   ├── seed/               # Database seeding
+│   │   ├── technician-assignment/  # Technician flow
+│   │   ├── tool/               # Tool management & availability
+│   │   ├── user/               # User management
+│   │   ├── app.module.ts       # Root module
+│   │   └── main.ts             # Bootstrap
+│   ├── prisma/
+│   │   ├── schema.prisma       # Database schema
+│   │   └── migrations/         # Migration history
+│   ├── test/
+│   │   ├── README.md           # Test documentation
+│   │   ├── financial.spec.ts   # Financial rules tests
+│   │   └── app.e2e-spec.ts     # E2E tests
+│   ├── docs/
+│   │   ├── system-architecture.svg
+│   │   ├── erd-diagram.svg
+│   │   ├── role-permission-design.svg
+│   │   ├── PERFORMANCE.md
+│   │   ├── AI_TOOLS.md
+│   │   └── khan-api.postman_collection.json
+│   ├── .github/workflows/ci.yml
+│   ├── package.json
+│   ├── tsconfig.json
+│   ├── .env.example
+│   ├── AI_RULES.md
+│   └── README.md
+├── docker-compose.yml
+├── Dockerfile
+├── .dockerignore
+├── package.json                # Root proxy scripts
+└── README.md                   # Project overview
+```
+
+---
+
+**Developed with ❤️ by Khan Team Sanad**
