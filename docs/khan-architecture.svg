@@ -1,0 +1,176 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1480" height="920" viewBox="0 0 1480 920" role="img" aria-labelledby="title desc">
+  <title id="title">Khan rental platform architecture</title>
+  <desc id="desc">NestJS API used by customer, admin, owner, and technician clients. Domain modules sit behind JWT and role checks and persist to PostgreSQL, with Redis for the category cache and a local uploads folder for images.</desc>
+  <defs>
+    <marker id="head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 8 5 L 0 8.8" fill="none" stroke="#8d867c" stroke-width="1.4"/>
+    </marker>
+  </defs>
+  <style>
+    .title { font: 600 28px "Segoe UI", system-ui, sans-serif; fill: #1a2332; }
+    .sub { font: 400 14px "Segoe UI", system-ui, sans-serif; fill: #5c6778; }
+    .chip { font: 600 15px "Segoe UI", system-ui, sans-serif; fill: #f7f4ee; }
+    .chip-sub { font: 400 12px "Segoe UI", system-ui, sans-serif; fill: #c9d3df; }
+    .api-label { font: 600 16px "Segoe UI", system-ui, sans-serif; fill: #f7f4ee; }
+    .api-meta { font: 400 13px "Segoe UI", system-ui, sans-serif; fill: #c9d3df; }
+    .pill { font: 500 13px "Segoe UI", system-ui, sans-serif; fill: #243044; }
+    .card-title { font: 600 16px "Segoe UI", system-ui, sans-serif; fill: #1a2332; }
+    .card-path { font: 500 12px "Segoe UI", system-ui, sans-serif; }
+    .card-line { font: 400 13px "Segoe UI", system-ui, sans-serif; fill: #2a3340; }
+    .store-title { font: 600 15px "Segoe UI", system-ui, sans-serif; fill: #f7f4ee; }
+    .store-line { font: 400 13px "Segoe UI", system-ui, sans-serif; fill: #e6ebf1; }
+    .kicker { font: 600 12px "Segoe UI", system-ui, sans-serif; fill: #5c6778; letter-spacing: 0.06em; }
+    .flow-name { font: 600 14px "Segoe UI", system-ui, sans-serif; fill: #1a2332; }
+    .flow-note { font: 400 12px "Segoe UI", system-ui, sans-serif; fill: #5c6778; }
+    .foot { font: 400 12px "Segoe UI", system-ui, sans-serif; fill: #6b7380; }
+    .arrow { fill: none; stroke: #8d867c; stroke-width: 1.5; }
+  </style>
+
+  <rect width="1480" height="920" fill="#f4f1eb"/>
+
+  <text class="title" x="36" y="46">Khan</text>
+  <text class="sub" x="114" y="44">Rental platform · one NestJS API · request and response only</text>
+
+  <rect x="36" y="70" width="330" height="62" rx="10" fill="#1b3a4b"/>
+  <text class="chip" x="201" y="96" text-anchor="middle">Customer</text>
+  <text class="chip-sub" x="201" y="116" text-anchor="middle">browse, cart, bookings</text>
+
+  <rect x="382" y="70" width="330" height="62" rx="10" fill="#1b3a4b"/>
+  <text class="chip" x="547" y="96" text-anchor="middle">Admin</text>
+  <text class="chip-sub" x="547" y="116" text-anchor="middle">catalog, handover, payouts</text>
+
+  <rect x="728" y="70" width="330" height="62" rx="10" fill="#1b3a4b"/>
+  <text class="chip" x="893" y="96" text-anchor="middle">Owner</text>
+  <text class="chip-sub" x="893" y="116" text-anchor="middle">earnings on owned copies</text>
+
+  <rect x="1074" y="70" width="370" height="62" rx="10" fill="#1b3a4b"/>
+  <text class="chip" x="1259" y="96" text-anchor="middle">Technician</text>
+  <text class="chip-sub" x="1259" y="116" text-anchor="middle">open requests, accept, complete</text>
+
+  <path class="arrow" d="M740 132 V156" marker-end="url(#head)"/>
+  <text class="flow-note" x="752" y="150">HTTP JSON · port 3000</text>
+
+  <rect x="36" y="164" width="1408" height="76" rx="12" fill="#243044"/>
+  <text class="api-label" x="56" y="194">NestJS</text>
+  <text class="api-meta" x="130" y="194">global edge on every request</text>
+  <rect x="56" y="208" width="72" height="22" rx="11" fill="#f4f1eb"/>
+  <text class="pill" x="92" y="223" text-anchor="middle">CORS</text>
+  <rect x="138" y="208" width="118" height="22" rx="11" fill="#f4f1eb"/>
+  <text class="pill" x="197" y="223" text-anchor="middle">ValidationPipe</text>
+  <rect x="266" y="208" width="128" height="22" rx="11" fill="#f4f1eb"/>
+  <text class="pill" x="330" y="223" text-anchor="middle">Throttle 60 / min</text>
+  <rect x="404" y="208" width="148" height="22" rx="11" fill="#f4f1eb"/>
+  <text class="pill" x="478" y="223" text-anchor="middle">JWT + RolesGuard</text>
+  <rect x="562" y="208" width="156" height="22" rx="11" fill="#f4f1eb"/>
+  <text class="pill" x="640" y="223" text-anchor="middle">{ success, data }</text>
+  <rect x="728" y="208" width="132" height="22" rx="11" fill="#f4f1eb"/>
+  <text class="pill" x="794" y="223" text-anchor="middle">static /uploads</text>
+
+  <path class="arrow" d="M740 240 V264" marker-end="url(#head)"/>
+
+  <rect x="36" y="272" width="220" height="236" rx="12" fill="#e8eef6" stroke="#2c4a6e" stroke-width="1.5"/>
+  <text class="card-title" x="52" y="300">Auth</text>
+  <text class="card-path" x="52" y="320" fill="#2c4a6e">/auth</text>
+  <text class="card-line" x="52" y="350">Register, then OTP</text>
+  <text class="card-line" x="52" y="372">OTP opens a session</text>
+  <text class="card-line" x="52" y="394">Same tokens as login</text>
+  <text class="card-line" x="52" y="416">JWT needs a live Session</text>
+  <text class="card-line" x="52" y="448">Pending signup is held</text>
+  <text class="card-line" x="52" y="470">in process memory</text>
+
+  <rect x="272" y="272" width="220" height="236" rx="12" fill="#e7f2ea" stroke="#2d6a4f" stroke-width="1.5"/>
+  <text class="card-title" x="288" y="300">Catalog</text>
+  <text class="card-path" x="288" y="320" fill="#2d6a4f">/categories · /tools · /packages</text>
+  <text class="card-line" x="288" y="350">Lists active tools</text>
+  <text class="card-line" x="288" y="372">Rented-out tools stay listed</text>
+  <text class="card-line" x="288" y="394">Expected return if an ACTIVE</text>
+  <text class="card-line" x="288" y="416">copy is still in the future</text>
+  <text class="card-line" x="288" y="448">Cart hold is not a return</text>
+  <text class="card-line" x="288" y="470">Categories cached in Redis</text>
+
+  <rect x="508" y="272" width="220" height="236" rx="12" fill="#f8eee6" stroke="#8c4a2f" stroke-width="1.5"/>
+  <text class="card-title" x="524" y="300">Booking</text>
+  <text class="card-path" x="524" y="320" fill="#8c4a2f">/bookings · /admin/bookings</text>
+  <text class="card-line" x="524" y="350">Cart hold, then confirm</text>
+  <text class="card-line" x="524" y="372">Clock starts at handover</text>
+  <text class="card-line" x="524" y="394">Hours: handover and return</text>
+  <text class="card-line" x="524" y="416">Status line while confirmed</text>
+  <text class="card-line" x="524" y="448">“On the way” only after</text>
+  <text class="card-line" x="524" y="470">a driver name is saved</text>
+
+  <rect x="744" y="272" width="220" height="236" rx="12" fill="#efeaf6" stroke="#5b4580" stroke-width="1.5"/>
+  <text class="card-title" x="760" y="300">Technician</text>
+  <text class="card-path" x="760" y="320" fill="#5b4580">/technician-requests</text>
+  <text class="card-line" x="760" y="350">One fee per distinct tool</text>
+  <text class="card-line" x="760" y="372">Hidden until the delay</text>
+  <text class="card-line" x="760" y="394">after confirm</text>
+  <text class="card-line" x="760" y="426">Atomic accept</text>
+  <text class="card-line" x="760" y="448">Cancel closes the request</text>
+  <text class="card-line" x="760" y="470">Admin pays, and can reopen</text>
+
+  <rect x="980" y="272" width="220" height="236" rx="12" fill="#f7f1e4" stroke="#8a6d2f" stroke-width="1.5"/>
+  <text class="card-title" x="996" y="300">Money</text>
+  <text class="card-path" x="996" y="320" fill="#8a6d2f">/payments · /owner-earnings</text>
+  <text class="card-line" x="996" y="350">Payments round to 5</text>
+  <text class="card-line" x="996" y="372">Line amounts stay exact</text>
+  <text class="card-line" x="996" y="394">Late fee after the grace</text>
+  <text class="card-line" x="996" y="416">Deposit kept on major damage</text>
+  <text class="card-line" x="996" y="448">Owner balance, then payout</text>
+  <text class="card-line" x="996" y="470">Booking writes both records</text>
+
+  <rect x="1216" y="272" width="228" height="236" rx="12" fill="#eef0f2" stroke="#3d4a57" stroke-width="1.5"/>
+  <text class="card-title" x="1232" y="300">Admin catalog</text>
+  <text class="card-path" x="1232" y="320" fill="#3d4a57">/admin/…</text>
+  <text class="card-line" x="1232" y="350">Users and settings</text>
+  <text class="card-line" x="1232" y="372">Categories, tools, images</text>
+  <text class="card-line" x="1232" y="394">Packages and units</text>
+  <text class="card-line" x="1232" y="426">Manual unit status</text>
+  <text class="card-line" x="1232" y="448">Refused while RENTED</text>
+  <text class="card-line" x="1232" y="470">Return sets AVAILABLE</text>
+
+  <path class="arrow" d="M740 508 V532" marker-end="url(#head)"/>
+
+  <rect x="36" y="540" width="860" height="118" rx="12" fill="#1b3a4b"/>
+  <text class="store-title" x="56" y="570">PostgreSQL · Prisma</text>
+  <text class="store-line" x="56" y="598">User, Session, Category, Tool, ToolUnit, ToolImage, Package</text>
+  <text class="store-line" x="56" y="620">Booking, BookingItem, BookingDelivery, Inspection</text>
+  <text class="store-line" x="56" y="642">TechnicianAssignment, Payment, OwnerEarning, Setting</text>
+
+  <rect x="912" y="540" width="256" height="118" rx="12" fill="#7a3030"/>
+  <text class="store-title" x="932" y="582">Redis</text>
+  <text class="store-line" x="932" y="606">Category list cache</text>
+  <text class="store-line" x="932" y="628">namespace khan</text>
+
+  <rect x="1184" y="540" width="260" height="118" rx="12" fill="#3d4a3a"/>
+  <text class="store-title" x="1204" y="582">uploads/</text>
+  <text class="store-line" x="1204" y="606">Tool images</text>
+  <text class="store-line" x="1204" y="628">Handover and return photos</text>
+
+  <text class="kicker" x="36" y="692">RENTAL PATH</text>
+  <rect x="36" y="704" width="1408" height="100" rx="12" fill="#fffdf9" stroke="#ddd6cc"/>
+
+  <rect x="56" y="722" width="168" height="64" rx="8" fill="#f8eee6" stroke="#8c4a2f"/>
+  <text class="flow-name" x="140" y="748" text-anchor="middle">INCART</text>
+  <text class="flow-note" x="140" y="768" text-anchor="middle">hold, copies stay free</text>
+  <path class="arrow" d="M224 754 H256" marker-end="url(#head)"/>
+
+  <rect x="264" y="722" width="200" height="64" rx="8" fill="#f8eee6" stroke="#8c4a2f"/>
+  <text class="flow-name" x="364" y="748" text-anchor="middle">CONFIRMED</text>
+  <text class="flow-note" x="364" y="768" text-anchor="middle">message, clock not started</text>
+  <path class="arrow" d="M464 754 H496" marker-end="url(#head)"/>
+
+  <rect x="504" y="722" width="210" height="64" rx="8" fill="#e7f2ea" stroke="#2d6a4f"/>
+  <text class="flow-name" x="609" y="748" text-anchor="middle">ACTIVE</text>
+  <text class="flow-note" x="609" y="768" text-anchor="middle">handover starts the clock</text>
+  <path class="arrow" d="M714 754 H746" marker-end="url(#head)"/>
+
+  <rect x="754" y="722" width="200" height="64" rx="8" fill="#e8eef6" stroke="#2c4a6e"/>
+  <text class="flow-name" x="854" y="748" text-anchor="middle">RETURNED</text>
+  <text class="flow-note" x="854" y="768" text-anchor="middle">fees, deposit, payout</text>
+
+  <text class="flow-note" x="990" y="748">From CONFIRMED, cancel inside</text>
+  <text class="flow-note" x="990" y="768">the window frees the copies.</text>
+
+  <text class="foot" x="36" y="844">Roles are CUSTOMER, ADMIN, OWNER, and TECHNICIAN. Admin routes live under /admin, and ADMIN bypasses the role list.</text>
+  <text class="foot" x="36" y="864">No WebSocket and no scheduled jobs. Booking is the writer for payments and owner earnings.</text>
+</svg>

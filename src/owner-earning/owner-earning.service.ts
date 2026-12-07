@@ -27,18 +27,20 @@ export class OwnerEarningService {
       toolUnit: { ownerId: number | null; ownerCommissionRate: Prisma.Decimal | null } | null;
     }[],
   ) {
-    const data = items
-      .filter((i) => i.toolUnit?.ownerId)
-      .map((i) => {
-        const rate = Number(i.toolUnit!.ownerCommissionRate ?? 0);
-        return {
-          ownerId: i.toolUnit!.ownerId!,
-          bookingItemId: i.id,
-          amount: Math.round((i.priceAtBooking * rate) / 100), // exact; rounding happens on the payout (C84)
-          commissionRateAtBooking: rate,
-          status: EarningStatus.PENDING,
-        };
+    const data: Prisma.OwnerEarningCreateManyInput[] = [];
+    for (const item of items) {
+      const ownerId = item.toolUnit?.ownerId;
+      if (!ownerId) continue;
+
+      const rate = Number(item.toolUnit?.ownerCommissionRate ?? 0);
+      data.push({
+        ownerId,
+        bookingItemId: item.id,
+        amount: Math.round((item.priceAtBooking * rate) / 100), // exact; rounding happens on the payout (C84)
+        commissionRateAtBooking: rate,
+        status: EarningStatus.PENDING,
       });
+    }
 
     if (data.length) await tx.ownerEarning.createMany({ data });
   }

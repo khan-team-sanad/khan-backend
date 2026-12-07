@@ -55,25 +55,33 @@ export class BookingAdminService {
 
     const where: Prisma.BookingWhereInput = {
       status: q.status ?? { not: BookingStatus.INCART },
-      ...(q.deliveryMethod && { deliveryMethod: q.deliveryMethod }),
-      ...((q.from || q.to) && { confirmedAt: { gte: q.from, lte: q.to } }),
-      ...(q.search && {
-        OR: [
-          { code: { contains: q.search, mode: 'insensitive' } },
-          { customer: { phone: { contains: q.search } } },
-          { customer: { firstName: { contains: q.search, mode: 'insensitive' } } },
-          { customer: { lastName: { contains: q.search, mode: 'insensitive' } } },
-        ],
-      }),
     };
 
+    if (q.deliveryMethod) {
+      where.deliveryMethod = q.deliveryMethod;
+    }
+
+    if (q.from || q.to) {
+      where.confirmedAt = { gte: q.from, lte: q.to };
+    }
+
+    if (q.search) {
+      where.OR = [
+        { code: { contains: q.search, mode: 'insensitive' } },
+        { customer: { phone: { contains: q.search } } },
+        { customer: { firstName: { contains: q.search, mode: 'insensitive' } } },
+        { customer: { lastName: { contains: q.search, mode: 'insensitive' } } },
+      ];
+    }
+
+    // These two replace status. Overdue wins when both are sent.
     if (q.overdue) {
-      Object.assign(where, { status: BookingStatus.ACTIVE, endTime: { lt: now } });
+      where.status = BookingStatus.ACTIVE;
+      where.endTime = { lt: now };
     } else if (q.endingWithinMinutes) {
-      Object.assign(where, {
-        status: BookingStatus.ACTIVE,
-        endTime: { gte: now, lte: new Date(now.getTime() + q.endingWithinMinutes * MINUTE) },
-      });
+      const endsBy = new Date(now.getTime() + q.endingWithinMinutes * MINUTE);
+      where.status = BookingStatus.ACTIVE;
+      where.endTime = { gte: now, lte: endsBy };
     }
 
     const [rows, total] = await Promise.all([
@@ -258,20 +266,26 @@ export class BookingAdminService {
         });
         await this.ownerEarning.createForItems(tx, finalItems);
 
+        const depositTotal = sumBy(booking.bookingItems, (i) => i.depositAmountAtBooking);
+        const protectionTotal = sumBy(booking.bookingItems, (i) => i.protectionFeeAtBooking);
+        const deliveryFee = booking.delivery?.deliveryAmount ?? 0;
+        const collectionFee = booking.delivery?.collectionAmount ?? 0;
+
         const technician = booking.technicianAssignment;
+        let technicianFee = 0;
+        const technicianStillDue =
+          technician && LIVE_TECHNICIAN_STATUSES.includes(technician.status);
+        if (technicianStillDue) {
+          technicianFee = technician.technicianFee;
+        }
+
         await this.payment.record(tx, bookingId, adminId, [
           { type: PaymentType.RENT, amount: booking.rentalTotal },
-          { type: PaymentType.DEPOSIT, amount: sumBy(booking.bookingItems, (i) => i.depositAmountAtBooking) },
-          { type: PaymentType.PROTECTION_FEE, amount: sumBy(booking.bookingItems, (i) => i.protectionFeeAtBooking) },
-          { type: PaymentType.DELIVERY_FEE, amount: booking.delivery?.deliveryAmount ?? 0 },
-          { type: PaymentType.COLLECTION_FEE, amount: booking.delivery?.collectionAmount ?? 0 },
-          {
-            type: PaymentType.TECHNICIAN_FEE,
-            amount:
-              technician && LIVE_TECHNICIAN_STATUSES.includes(technician.status)
-                ? technician.technicianFee
-                : 0,
-          },
+          { type: PaymentType.DEPOSIT, amount: depositTotal },
+          { type: PaymentType.PROTECTION_FEE, amount: protectionTotal },
+          { type: PaymentType.DELIVERY_FEE, amount: deliveryFee },
+          { type: PaymentType.COLLECTION_FEE, amount: collectionFee },
+          { type: PaymentType.TECHNICIAN_FEE, amount: technicianFee },
         ]);
       });
     } catch (error) {
@@ -334,9 +348,12 @@ export class BookingAdminService {
         });
 
         // Each refund is rounded on its own, so it is capped by what is left of the collected deposit.
-        const refund = kept
-          ? 0
-          : Math.min(roundCash(item.depositAmountAtBooking), await this.payment.refundableDeposit(tx, bookingId));
+        let refund = 0;
+        if (!kept) {
+          const roundedDeposit = roundCash(item.depositAmountAtBooking);
+          const depositLeft = await this.payment.refundableDeposit(tx, bookingId);
+          refund = Math.min(roundedDeposit, depositLeft);
+        }
 
         // C36: the late fee is paid in cash, never taken out of the deposit.
         await this.payment.record(tx, bookingId, adminId, [
@@ -575,14 +592,25 @@ export class BookingAdminService {
   // What the customer pays at the counter, each movement rounded on its own like its Payment row.
   private amountDueAtHandover(booking: BookingDetail) {
     const technician = booking.technicianAssignment;
-    return [
+    let technicianFee = 0;
+    if (technician && LIVE_TECHNICIAN_STATUSES.includes(technician.status)) {
+      technicianFee = technician.technicianFee;
+    }
+
+    const amounts = [
       booking.rentalTotal,
       sumBy(booking.bookingItems, (i) => i.depositAmountAtBooking),
       sumBy(booking.bookingItems, (i) => i.protectionFeeAtBooking),
       booking.delivery?.deliveryAmount ?? 0,
       booking.delivery?.collectionAmount ?? 0,
-      technician && LIVE_TECHNICIAN_STATUSES.includes(technician.status) ? technician.technicianFee : 0,
-    ].reduce((sum, amount) => sum + roundCash(amount), 0);
+      technicianFee,
+    ];
+
+    let total = 0;
+    for (const amount of amounts) {
+      total += roundCash(amount);
+    }
+    return total;
   }
 
   private fileUrl(file: Express.Multer.File) {

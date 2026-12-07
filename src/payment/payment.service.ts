@@ -31,15 +31,19 @@ export class PaymentService {
     adminId: number,
     rows: PaymentRow[],
   ) {
-    const data = rows
-      .map((r) => ({
+    const data: Prisma.PaymentCreateManyInput[] = [];
+    for (const row of rows) {
+      const amount = roundCash(row.amount); // C84: each record rounded on its own to the nearest 5
+      if (amount <= 0) continue;
+
+      data.push({
         bookingId,
-        recipientUserId: r.recipientUserId ?? null,
-        type: r.type,
-        amount: roundCash(r.amount), // C84: each row rounded on its own to the nearest 5
+        recipientUserId: row.recipientUserId ?? null,
+        type: row.type,
+        amount,
         createdByAdminId: adminId,
-      }))
-      .filter((r) => r.amount > 0);
+      });
+    }
 
     if (!data.length) return;
 
@@ -141,11 +145,10 @@ export class PaymentService {
 
   private dateRange(from?: string, to?: string): Prisma.PaymentWhereInput {
     if (!from && !to) return {};
-    return {
-      createdAt: {
-        ...(from && { gte: new Date(from) }),
-        ...(to && { lte: new Date(to) }),
-      },
-    };
+
+    const createdAt: { gte?: Date; lte?: Date } = {};
+    if (from) createdAt.gte = new Date(from);
+    if (to) createdAt.lte = new Date(to);
+    return { createdAt };
   }
 }

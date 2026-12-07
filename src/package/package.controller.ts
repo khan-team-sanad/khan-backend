@@ -6,7 +6,6 @@ import { PackageService } from './package.service.js';
 export class PackageController {
   constructor(private readonly packageService: PackageService) {}
 
-  // للزبائن: جلب الباقات الفعالة فقط
   @Get()
   getAll() {
     return this.packageService.getAll();
