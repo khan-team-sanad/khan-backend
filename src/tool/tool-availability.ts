@@ -1,4 +1,6 @@
-import { BookingStatus, Prisma, ToolUnitStatus } from '../generated/prisma/client.js';
+import { Prisma } from '../generated/prisma/client.js';
+import { BookingStatus } from '../common/enums/booking_status.js';
+import { ToolUnitStatus } from '../common/enums/toolUnit_status.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 export const AvailabilityStatus = {

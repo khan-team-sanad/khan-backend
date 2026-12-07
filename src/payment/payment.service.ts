@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { PaymentType, Prisma } from '../generated/prisma/client.js';
+import { Prisma } from '../generated/prisma/client.js';
+import { PaymentType } from '../common/enums/payment_type.js';
 import { roundCash, sumBy } from '../booking/booking.pricing.js';
 import { paymentSelect } from './payment.select.js';
 import { FilterPaymentsDto } from './dto/filter-payments.dto.js';

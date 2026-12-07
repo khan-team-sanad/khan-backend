@@ -1,5 +1,5 @@
 import { IsIn } from 'class-validator';
-import { CancelReason } from '../../../../generated/prisma/client.js';
+import { CancelReason } from '../../../../common/enums/cancel_reason.js';
 
 // NO_SHOW has its own endpoint. CUSTOMER_REQUEST here is a customer who calls after his own
 // 30-minute window has passed (C100).

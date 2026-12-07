@@ -1,6 +1,8 @@
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { EarningStatus, PaymentType, Prisma } from '../generated/prisma/client.js';
+import { Prisma } from '../generated/prisma/client.js';
+import { EarningStatus } from '../common/enums/earning_status.js';
+import { PaymentType } from '../common/enums/payment_type.js';
 import { PaymentService } from '../payment/payment.service.js';
 import { roundCash, sumBy } from '../booking/booking.pricing.js';
 

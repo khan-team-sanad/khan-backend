@@ -1,6 +1,6 @@
 import { Type } from 'class-transformer';
 import { IsEnum, IsInt, IsOptional, Max, Min } from 'class-validator';
-import { TechnicianAssignmentStatus } from '../../generated/prisma/client.js';
+import { TechnicianAssignmentStatus } from '../../common/enums/technician_assignment_status.js';
 
 // GET /technician-requests/open
 export class FilterOpenRequestsDto {

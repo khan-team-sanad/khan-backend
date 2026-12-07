@@ -1,12 +1,10 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
-import {
-  BookingStatus,
-  CancelReason,
-  Prisma,
-  TechnicianAssignmentStatus,
-  ToolUnitStatus,
-} from '../generated/prisma/client.js';
+import { Prisma } from '../generated/prisma/client.js';
+import { BookingStatus } from '../common/enums/booking_status.js';
+import { CancelReason } from '../common/enums/cancel_reason.js';
+import { TechnicianAssignmentStatus } from '../common/enums/technician_assignment_status.js';
+import { ToolUnitStatus } from '../common/enums/toolUnit_status.js';
 import { FilterMyBookingsDto } from './dto/request/customer/filter-my-bookings.dto.js';
 import { BookingConfigService } from './booking-config.service.js';
 import { bookingDetailSelect, bookingListSelect, deliverySelect } from './booking.select.js';

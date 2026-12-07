@@ -1,17 +1,15 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import * as fs from 'fs';
 import { PrismaService } from '../prisma/prisma.service.js';
-import {
-  BookingStatus,
-  CancelReason,
-  DamageLevel,
-  DeliveryMethod,
-  PaymentType,
-  Prisma,
-  ReturnMethod,
-  TechnicianAssignmentStatus,
-  ToolUnitStatus,
-} from '../generated/prisma/client.js';
+import { Prisma } from '../generated/prisma/client.js';
+import { BookingStatus } from '../common/enums/booking_status.js';
+import { CancelReason } from '../common/enums/cancel_reason.js';
+import { DamageLevel } from '../common/enums/damage_Level.js';
+import { DeliveryMethod } from '../common/enums/delivery_method.js';
+import { PaymentType } from '../common/enums/payment_type.js';
+import { ReturnMethod } from '../common/enums/return_method.js';
+import { TechnicianAssignmentStatus } from '../common/enums/technician_assignment_status.js';
+import { ToolUnitStatus } from '../common/enums/toolUnit_status.js';
 import { BookingConfigService } from './booking-config.service.js';
 import { PaymentService } from '../payment/payment.service.js';
 import { OwnerEarningService } from '../owner-earning/owner-earning.service.js';

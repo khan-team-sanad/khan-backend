@@ -1,7 +1,7 @@
 // dto/filter-payments.dto.ts
 import { Type } from 'class-transformer';
 import { IsDateString, IsEnum, IsInt, IsOptional, Max, Min } from 'class-validator';
-import { PaymentType } from '../../generated/prisma/client.js';
+import { PaymentType } from '../../common/enums/payment_type.js';
 
 export class FilterPaymentsDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1)

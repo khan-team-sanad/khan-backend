@@ -5,14 +5,12 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
-import {
-  BookingStatus,
-  DeliveryMethod,
-  Prisma,
-  RentalType,
-  ReturnMethod,
-  ToolUnitStatus,
-} from '../generated/prisma/client.js';
+import { Prisma } from '../generated/prisma/client.js';
+import { BookingStatus } from '../common/enums/booking_status.js';
+import { DeliveryMethod } from '../common/enums/delivery_method.js';
+import { RentalType } from '../common/enums/rental_type.js';
+import { ReturnMethod } from '../common/enums/return_method.js';
+import { ToolUnitStatus } from '../common/enums/toolUnit_status.js';
 import { AddToCartDto } from './dto/request/customer/add-to-cart.dto.js';
 import { SetDeliveryDto } from './dto/request/customer/set-delivery.dto.js';
 import { ConfirmBookingDto } from './dto/request/customer/confirm-booking.dto.js';

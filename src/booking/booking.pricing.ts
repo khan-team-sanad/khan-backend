@@ -1,4 +1,7 @@
-import { BookingStatus, DamageLevel, DeliveryMethod, RentalType } from '../generated/prisma/client.js';
+import { BookingStatus } from '../common/enums/booking_status.js';
+import { DamageLevel } from '../common/enums/damage_Level.js';
+import { DeliveryMethod } from '../common/enums/delivery_method.js';
+import { RentalType } from '../common/enums/rental_type.js';
 
 export interface GeoPoint {
   lat: number;

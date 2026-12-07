@@ -7,7 +7,8 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { DeliveryMethod, ReturnMethod } from '../../../../generated/prisma/client.js';
+import { DeliveryMethod } from '../../../../common/enums/delivery_method.js';
+import { ReturnMethod } from '../../../../common/enums/return_method.js';
 
 export class SetDeliveryDto {
   @IsEnum(DeliveryMethod, { message: 'طريقة الاستلام غير صالحة' })

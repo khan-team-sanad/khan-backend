@@ -1,7 +1,7 @@
 // dto/filter-my-earnings.dto.ts
 import { Type } from 'class-transformer';
 import { IsEnum, IsInt, IsOptional, Max, Min } from 'class-validator';
-import { EarningStatus } from '../../generated/prisma/client.js';
+import { EarningStatus } from '../../common/enums/earning_status.js';
 
 export class FilterMyEarningsDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1)

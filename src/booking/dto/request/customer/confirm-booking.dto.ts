@@ -1,6 +1,6 @@
 import { IsBoolean, IsEnum, IsInt, IsOptional, Min } from 'class-validator';
 import { Type } from 'class-transformer';
-import { RentalType } from '../../../../generated/prisma/client.js';
+import { RentalType } from '../../../../common/enums/rental_type.js';
 
 export class ConfirmBookingDto {
   @IsEnum(RentalType, { message: 'نوع الإيجار يجب أن يكون HOURLY أو DAILY' })

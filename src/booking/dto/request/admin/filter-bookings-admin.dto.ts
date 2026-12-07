@@ -1,6 +1,7 @@
 import { Transform, Type } from 'class-transformer';
 import { IsBoolean, IsDate, IsEnum, IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
-import { BookingStatus, DeliveryMethod } from '../../../../generated/prisma/client.js';
+import { BookingStatus } from '../../../../common/enums/booking_status.js';
+import { DeliveryMethod } from '../../../../common/enums/delivery_method.js';
 
 // Carts (INCART) are never listed to the admin.
 const LISTED_STATUSES = Object.values(BookingStatus).filter((s) => s !== BookingStatus.INCART);

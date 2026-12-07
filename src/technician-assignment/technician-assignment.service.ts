@@ -5,12 +5,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
-import {
-  BookingStatus,
-  PaymentType,
-  Prisma,
-  TechnicianAssignmentStatus,
-} from '../generated/prisma/client.js';
+import { Prisma } from '../generated/prisma/client.js';
+import { BookingStatus } from '../common/enums/booking_status.js';
+import { PaymentType } from '../common/enums/payment_type.js';
+import { TechnicianAssignmentStatus } from '../common/enums/technician_assignment_status.js';
 import { BookingConfigService } from '../booking/booking-config.service.js';
 import { PaymentService } from '../payment/payment.service.js';
 import { roundCash, sumBy } from '../booking/booking.pricing.js';

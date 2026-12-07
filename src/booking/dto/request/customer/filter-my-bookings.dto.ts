@@ -1,6 +1,6 @@
 import { IsEnum, IsInt, IsOptional, Max, Min } from 'class-validator';
 import { Type } from 'class-transformer';
-import { BookingStatus } from '../../../../generated/prisma/client.js';
+import { BookingStatus } from '../../../../common/enums/booking_status.js';
 
 export class FilterMyBookingsDto {
   @IsOptional()

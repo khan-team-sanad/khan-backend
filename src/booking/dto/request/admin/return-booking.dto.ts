@@ -1,6 +1,6 @@
 import { IsDate, IsEnum, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
 import { Type } from 'class-transformer';
-import { DamageLevel } from '../../../../generated/prisma/client.js';
+import { DamageLevel } from '../../../../common/enums/damage_Level.js';
 
 // multipart/form-data with one `image` (the return photo of this copy, C69).
 export class ReturnBookingItemDto {
