@@ -9,5 +9,6 @@ import { PaymentModule } from '../payment/payment.module.js';
   imports: [BookingConfigModule, PaymentModule],
   controllers: [TechnicianAssignmentController, AdminTechnicianAssignmentController],
   providers: [TechnicianAssignmentService],
+  exports: [TechnicianAssignmentService],
 })
 export class TechnicianAssignmentModule {}

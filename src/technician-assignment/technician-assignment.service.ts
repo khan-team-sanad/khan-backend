@@ -277,21 +277,35 @@ export class TechnicianAssignmentService {
     return this.findOne(id);
   }
 
+  // Open requests a technician can see: handed over, or confirmed long enough ago.
+  // The customer exclusion is per technician, so the admin total does not apply it.
+  countOpenRequests() {
+    return this.prisma.technicianAssignment.count({
+      where: {
+        status: TechnicianAssignmentStatus.OPEN,
+        technicianId: null,
+        booking: this.visibleOpenBooking(),
+      },
+    });
+  }
+
   // ───────────── Helpers ─────────────
 
   private openWhere(technicianId: number): Prisma.TechnicianAssignmentWhereInput {
-    const visibleAfterConfirm = new Date(Date.now() - this.config.cancelWindowMinutes * 60_000);
-
     return {
       status: TechnicianAssignmentStatus.OPEN,
       technicianId: null,
-      booking: {
-        customerId: { not: technicianId },
-        OR: [
-          { status: BookingStatus.ACTIVE },
-          { status: BookingStatus.CONFIRMED, confirmedAt: { lte: visibleAfterConfirm } },
-        ],
-      },
+      booking: { ...this.visibleOpenBooking(), customerId: { not: technicianId } },
+    };
+  }
+
+  private visibleOpenBooking(): Prisma.BookingWhereInput {
+    const visibleAfterConfirm = new Date(Date.now() - this.config.cancelWindowMinutes * 60_000);
+    return {
+      OR: [
+        { status: BookingStatus.ACTIVE },
+        { status: BookingStatus.CONFIRMED, confirmedAt: { lte: visibleAfterConfirm } },
+      ],
     };
   }
 
