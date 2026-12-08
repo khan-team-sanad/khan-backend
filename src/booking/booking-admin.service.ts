@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { BookingStatus } from '../common/enums/booking_status.js';
+import { NotificationType } from '../common/enums/notification_type.js';
 import { CancelReason } from '../common/enums/cancel_reason.js';
 import { DamageLevel } from '../common/enums/damage_Level.js';
 import { DeliveryMethod } from '../common/enums/delivery_method.js';
@@ -12,6 +13,8 @@ import { TechnicianAssignmentStatus } from '../common/enums/technician_assignmen
 import { ToolUnitStatus } from '../common/enums/toolUnit_status.js';
 import { BookingConfigService } from './booking-config.service.js';
 import { PaymentService } from '../payment/payment.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
+import { TechnicianAssignmentService } from '../technician-assignment/technician-assignment.service.js';
 import { OwnerEarningService } from '../owner-earning/owner-earning.service.js';
 import { serializableTransaction } from '../common/utils/serializable-transaction.js';
 import { computeReturnTotals, rentalEndTime, roundCash, sumBy } from './booking.pricing.js';
@@ -19,13 +22,28 @@ import { adminBookingDetailSelect, adminBookingListSelect } from './booking.sele
 import { SetDriverDto } from './dto/request/admin/set-driver.dto.js';
 import { FilterBookingsAdminDto } from './dto/request/admin/filter-bookings-admin.dto.js';
 import { HandoverBookingDto } from './dto/request/admin/handover-booking.dto.js';
-import { MarkItemLostDto, ReturnBookingItemDto } from './dto/request/admin/return-booking.dto.js';
+import { MarkItemLostDto, ReturnBookingDto } from './dto/request/admin/return-booking.dto.js';
 import { AdminCancelBookingDto } from './dto/request/admin/admin-cancel-booking.dto.js';
 import { SwapUnitDto } from './dto/request/admin/swap-unit.dto.js';
 
 export const INSPECTIONS_FOLDER = 'inspections';
 
 const MINUTE = 60_000;
+
+const CANCEL_REASON_MESSAGE: Record<
+  Exclude<CancelReason, typeof CancelReason.CUSTOMER_REQUEST>,
+  string
+> = {
+  [CancelReason.NO_SHOW]: 'سبب الإلغاء: عدم الحضور.',
+  [CancelReason.TOOL_UNAVAILABLE]: 'سبب الإلغاء: الأداة غير متاحة.',
+  [CancelReason.DELIVERY_NOT_POSSIBLE]: 'سبب الإلغاء: تعذّر التوصيل.',
+};
+
+type ReturnSettlement = {
+  customerId: number;
+  lateFee: number;
+  depositKept: number;
+};
 
 // An unfinished request. Cancel closes it. A completed job is settled at return, not here.
 const OPEN_TECHNICIAN_STATUSES: TechnicianAssignmentStatus[] = [
@@ -42,6 +60,8 @@ export class BookingAdminService {
     private readonly config: BookingConfigService,
     private readonly payment: PaymentService,
     private readonly ownerEarning: OwnerEarningService,
+    private readonly notifications: NotificationsService,
+    private readonly technicianAssignments: TechnicianAssignmentService,
   ) {}
 
   // ───────────────────────── Queries ─────────────────────────
@@ -180,12 +200,14 @@ export class BookingAdminService {
     dto: HandoverBookingDto,
     files: Express.Multer.File[],
   ) {
+    let customerId: number;
     try {
       this.config.assertBusinessHours();
 
       const booking = await this.prisma.booking.findUnique({
         where: { id: bookingId },
         select: {
+          customerId: true,
           status: true,
           rentalType: true,
           duration: true,
@@ -207,6 +229,7 @@ export class BookingAdminService {
       });
 
       if (!booking) throw new NotFoundException('الحجز غير موجود');
+      customerId = booking.customerId;
       if (booking.status !== BookingStatus.CONFIRMED) {
         throw new BadRequestException('يمكن تسليم الحجوزات المؤكدة فقط');
       }
@@ -283,81 +306,145 @@ export class BookingAdminService {
       throw error;
     }
 
+    await this.notifications.createNotification(customerId, {
+      type: NotificationType.HANDOVER_COMPLETED,
+      title: 'بدأ الإيجار!',
+      message: 'تم تسليم الأدوات بنجاح، وبدأت مدة الإيجار الخاصة بحجزك الآن.',
+      data: { bookingId },
+    });
+    await this.technicianAssignments.publishVisibleRequests({ bookingId });
+
     return this.getBookingById(bookingId);
+    
   }
 
   // ───────────────────────── Return ─────────────────────────
 
-  // Returns one copy (C69): the line stores its own late fee and deposit decision.
-  // The booking's single LATE_FEE, DEPOSIT_REFUND, and TECHNICIAN_FEE rows are written when the last copy closes.
-  async returnItem(
+  // Every copy still out comes back in this call, at one return time.
+  async returnBooking(
     adminId: number,
     bookingId: number,
-    itemId: number,
-    dto: ReturnBookingItemDto,
-    image: Express.Multer.File,
+    dto: ReturnBookingDto,
+    files: Express.Multer.File[],
   ) {
-    let result: { lateHours: number; lateFee: number; depositRefunded: number; depositKept: boolean };
+    let lines: {
+      bookingItemId: number;
+      lateHours: number;
+      lateFee: number;
+      depositRefunded: number;
+      depositKept: boolean;
+    }[] = [];
+    let closed: ReturnSettlement | null = null;
 
     try {
-      if (!image) throw new BadRequestException('صورة الإرجاع مطلوبة');
+      const booking = await this.prisma.booking.findUnique({
+        where: { id: bookingId },
+        select: {
+          status: true,
+          startTime: true,
+          endTime: true,
+          returnMethod: true,
+          bookingItems: {
+            where: { actualReturnTime: null },
+            select: {
+              id: true,
+              toolUnitId: true,
+              depositAmountAtBooking: true,
+              protectionFeeAtBooking: true,
+              dailyPriceAtBooking: true,
+              inspection: { select: { id: true } },
+            },
+            orderBy: { id: 'asc' },
+          },
+        },
+      });
 
-      const item = await this.findOpenItem(bookingId, itemId);
-      const returnTime = this.resolveReturnTime(dto, item.booking);
+      if (!booking) throw new NotFoundException('الحجز غير موجود');
+      if (booking.status !== BookingStatus.ACTIVE || !booking.endTime) {
+        throw new BadRequestException('يمكن إرجاع الحجوزات المسلَّمة فقط');
+      }
+      if (booking.bookingItems.length === 0) throw new BadRequestException('تم إرجاع هذا الحجز مسبقاً');
+      if (booking.bookingItems.some((item) => !item.inspection)) {
+        throw new BadRequestException('يمكن إرجاع الحجوزات المسلَّمة فقط');
+      }
+
+      this.assertCoversAllItems(
+        booking.bookingItems.map((item) => item.id),
+        dto.items.map((item) => item.bookingItemId),
+      );
+      if (!files || files.length !== dto.items.length) {
+        throw new BadRequestException('يجب إرفاق صورة واحدة لكل عنصر وبنفس ترتيب items');
+      }
+
+      const returnTime = this.resolveReturnTime(dto, booking);
       this.config.assertBusinessHours(returnTime);
 
-      const charge = computeReturnTotals(
-        [{
+      const byId = new Map(booking.bookingItems.map((item) => [item.id, item]));
+      const ordered = dto.items.map((input) => ({ item: byId.get(input.bookingItemId)!, input }));
+      const charges = computeReturnTotals(
+        ordered.map(({ item, input }) => ({
           depositAmountAtBooking: item.depositAmountAtBooking,
           protectionFeeAtBooking: item.protectionFeeAtBooking,
           dailyPriceAtBooking: item.dailyPriceAtBooking,
-          damageLevel: dto.damageLevel,
-        }],
-        item.booking.endTime!,
-        [returnTime],
+          damageLevel: input.damageLevel,
+        })),
+        booking.endTime,
+        ordered.map(() => returnTime),
         this.config.lateGraceMinutes,
-      ).lines[0];
+      );
 
-      result = await this.prisma.$transaction(async (tx) => {
-        const { count } = await tx.bookingItem.updateMany({
-          where: { id: itemId, actualReturnTime: null },
-          data: { damageLevel: dto.damageLevel, actualReturnTime: returnTime, lateFee: charge.lateFee },
-        });
-        if (count === 0) throw new ConflictException('تم إرجاع هذا العنصر مسبقاً');
+      closed = await this.prisma.$transaction(async (tx) => {
+        for (const [index, { item, input }] of ordered.entries()) {
+          const charge = charges.lines[index];
+          const { count } = await tx.bookingItem.updateMany({
+            where: { id: item.id, actualReturnTime: null },
+            data: { damageLevel: input.damageLevel, actualReturnTime: returnTime, lateFee: charge.lateFee },
+          });
+          if (count === 0) throw new ConflictException('تم إرجاع هذا العنصر مسبقاً');
 
-        await tx.inspection.update({
-          where: { bookingItemId: itemId },
-          data: {
-            returnImageUrl: this.fileUrl(image),
-            returnNotes: dto.notes ?? null,
-            returnAdminId: adminId,
-            returnAt: new Date(),
-          },
-        });
+          await tx.inspection.update({
+            where: { bookingItemId: item.id },
+            data: {
+              returnImageUrl: this.fileUrl(files[index]),
+              returnNotes: input.notes ?? null,
+              returnAdminId: adminId,
+              returnAt: new Date(),
+            },
+          });
 
-        // C83, C98: always back to AVAILABLE; the admin moves it to MAINTENANCE / LOST himself if needed.
-        await tx.toolUnit.updateMany({
-          where: { id: item.toolUnitId!, status: ToolUnitStatus.RENTED },
-          data: { status: ToolUnitStatus.AVAILABLE },
-        });
+          await tx.toolUnit.updateMany({
+            where: { id: item.toolUnitId!, status: ToolUnitStatus.RENTED },
+            data: {
+              status:
+                input.damageLevel === DamageLevel.MAJOR
+                  ? ToolUnitStatus.MAINTENANCE
+                  : ToolUnitStatus.AVAILABLE,
+            },
+          });
+        }
 
-        await this.closeIfAllReturned(tx, bookingId, adminId);
+        return this.closeIfAllReturned(tx, bookingId, adminId);
+      });
 
-        const depositRefunded = charge.depositKept ? 0 : roundCash(item.depositAmountAtBooking);
+      lines = ordered.map(({ item }, index) => {
+        const charge = charges.lines[index];
         return {
+          bookingItemId: item.id,
           lateHours: charge.lateHours,
           lateFee: roundCash(charge.lateFee),
-          depositRefunded,
+          depositRefunded: charge.depositKept ? 0 : roundCash(item.depositAmountAtBooking),
           depositKept: charge.depositKept,
         };
       });
     } catch (error) {
-      this.deleteFiles([image]);
+      this.deleteFiles(files);
       throw error;
     }
 
-    return { ...result, booking: await this.getBookingById(bookingId) };
-  }
+    if (closed) await this.notifyBookingReturned(bookingId, closed);
+
+    return { lines, booking: await this.getBookingById(bookingId) };
+                                                                                                                                                  }
 
   // A copy that will never come back (C25, C26, C63): the deposit is kept as the maximum liability,
   // the copy becomes LOST, and the case continues outside the system with the saved evidence.
@@ -368,11 +455,12 @@ export class BookingAdminService {
     dto: MarkItemLostDto,
     image?: Express.Multer.File,
   ) {
+    let closed: ReturnSettlement | null = null;
     try {
       const item = await this.findOpenItem(bookingId, itemId);
       const now = new Date();
 
-      await this.prisma.$transaction(async (tx) => {
+      closed = await this.prisma.$transaction(async (tx) => {
         const { count } = await tx.bookingItem.updateMany({
           where: { id: itemId, actualReturnTime: null },
           data: { damageLevel: DamageLevel.MAJOR, actualReturnTime: now, lateFee: 0 },
@@ -394,12 +482,14 @@ export class BookingAdminService {
           data: { status: ToolUnitStatus.LOST },
         });
 
-        await this.closeIfAllReturned(tx, bookingId, adminId);
+        return this.closeIfAllReturned(tx, bookingId, adminId);
       });
     } catch (error) {
       this.deleteFiles([image]);
       throw error;
     }
+
+    if (closed) await this.notifyBookingReturned(bookingId, closed);
 
     return this.getBookingById(bookingId);
   }
@@ -430,7 +520,7 @@ export class BookingAdminService {
   // Only a CONFIRMED booking (before handover) can be cancelled. The copies go back to AVAILABLE
   // at once (C40) and the technician request is closed in the same step (C42).
   private async cancelByAdmin(adminId: number, bookingId: number, reason: CancelReason) {
-    await this.prisma.$transaction(async (tx) => {
+    const customerId = await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.booking.updateMany({
         where: { id: bookingId, status: BookingStatus.CONFIRMED },
         data: {
@@ -459,7 +549,24 @@ export class BookingAdminService {
         where: { bookingId, status: { in: OPEN_TECHNICIAN_STATUSES } },
         data: { status: TechnicianAssignmentStatus.CANCELLED },
       });
+
+      if (reason === CancelReason.CUSTOMER_REQUEST) return null;
+
+      const booking = await tx.booking.findUniqueOrThrow({
+        where: { id: bookingId },
+        select: { customerId: true },
+      });
+      return booking.customerId;
     });
+
+    if (customerId !== null && reason !== CancelReason.CUSTOMER_REQUEST) {
+      await this.notifications.createNotification(customerId, {
+        type: NotificationType.BOOKING_CANCELLED,
+        title: 'تم إلغاء الحجز',
+        message: CANCEL_REASON_MESSAGE[reason],
+        data: { bookingId, cancelReason: reason },
+      });
+    }
 
     return this.getBookingById(bookingId);
   }
@@ -524,19 +631,24 @@ export class BookingAdminService {
   }
 
   // The last open line closes the booking. A second close finds it already RETURNED and writes nothing.
-  private async closeIfAllReturned(tx: Prisma.TransactionClient, bookingId: number, adminId: number) {
+  private async closeIfAllReturned(
+    tx: Prisma.TransactionClient,
+    bookingId: number,
+    adminId: number,
+  ): Promise<ReturnSettlement | null> {
     const stillOut = await tx.bookingItem.count({ where: { bookingId, actualReturnTime: null } });
-    if (stillOut !== 0) return;
+    if (stillOut !== 0) return null;
 
     const { count } = await tx.booking.updateMany({
       where: { id: bookingId, status: BookingStatus.ACTIVE },
       data: { status: BookingStatus.RETURNED },
     });
-    if (count !== 1) return;
+    if (count !== 1) return null;
 
     const booking = await tx.booking.findUnique({
       where: { id: bookingId },
       select: {
+        customerId: true,
         endTime: true,
         bookingItems: {
           select: {
@@ -574,6 +686,31 @@ export class BookingAdminService {
       { type: PaymentType.TECHNICIAN_FEE, amount: technicianFee },
       { type: PaymentType.DEPOSIT_REFUND, amount: totals.refundTotal },
     ]);
+
+    const lateFee = roundCash(totals.lateTotal);
+    const depositRefunded = roundCash(totals.refundTotal);
+    return {
+      customerId: booking.customerId,
+      lateFee,
+      depositKept: Math.max(0, totals.depositTotal - depositRefunded),
+    };
+  }
+
+  private notifyBookingReturned(bookingId: number, settlement: ReturnSettlement) {
+    const parts = ['تم إرجاع الأدوات بنجاح.'];
+    if (settlement.lateFee > 0) parts.push(`رسوم التأخير: ${settlement.lateFee}.`);
+    if (settlement.depositKept > 0) parts.push(`الوديعة المحتجزة: ${settlement.depositKept}.`);
+
+    return this.notifications.createNotification(settlement.customerId, {
+      type: NotificationType.BOOKING_RETURNED,
+      title: 'تم إرجاع الحجز',
+      message: parts.join(' '),
+      data: {
+        bookingId,
+        lateFee: settlement.lateFee,
+        depositKept: settlement.depositKept,
+      },
+    });
   }
 
   // Completed work is charged once, in the same record as the late fee and the deposit refund.
@@ -604,7 +741,7 @@ export class BookingAdminService {
 
   // Self returns happen now. For COLLECTION the admin enters the driver's pickup time (C53).
   private resolveReturnTime(
-    dto: ReturnBookingItemDto,
+    dto: { actualReturnTime?: Date },
     booking: { startTime: Date | null; returnMethod: ReturnMethod },
   ) {
     if (!dto.actualReturnTime) return new Date();

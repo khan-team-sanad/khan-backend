@@ -2,7 +2,9 @@ import { BadRequestException, ConflictException, Injectable } from '@nestjs/comm
 import { PrismaService } from '../prisma/prisma.service.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { EarningStatus } from '../common/enums/earning_status.js';
+import { NotificationType } from '../common/enums/notification_type.js';
 import { PaymentType } from '../common/enums/payment_type.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { PaymentService } from '../payment/payment.service.js';
 import { roundCash, sumBy } from '../booking/booking.pricing.js';
 
@@ -16,6 +18,7 @@ export class OwnerEarningService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly payment: PaymentService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   // ───────────── Called by booking at handover (inside its transaction) ─────────────
@@ -145,7 +148,7 @@ export class OwnerEarningService {
 
   // One transaction: mark the earnings PAID and record the cash movement (C59).
   async payOwner(adminId: number, dto: PayOwnerDto) {
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const earnings = await tx.ownerEarning.findMany({
         where: {
           ownerId: dto.ownerId,
@@ -183,6 +186,22 @@ export class OwnerEarningService {
         paidAmount: roundCash(total), // the cash handed over, rounded once (C84)
       };
     });
+
+    if (result.paidAmount > 0) {
+      await this.notifications.createNotification(dto.ownerId, {
+        type: NotificationType.PAYOUT_RECORDED,
+        title: 'تم تسجيل الدفعة',
+        message: `تم تسجيل دفعة بقيمة ${result.paidAmount} لحسابك.`,
+        data: {
+          recipientUserId: dto.ownerId,
+          paymentType: PaymentType.OWNER_PAYOUT,
+          amount: result.paidAmount,
+          earningsPaid: result.earningsPaid,
+        },
+      });
+    }
+
+    return result;
   }
 
   // Prisma returns Decimal as an object, so send the rate as a plain number.

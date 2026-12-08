@@ -17,6 +17,7 @@ import { BookingModule } from './booking/booking.module.js';
 import { TechnicianAssignmentModule } from './technician-assignment/technician-assignment.module.js';
 import { PaymentModule } from './payment/payment.module.js';
 import { OwnerEarningModule } from './owner-earning/owner-earning.module.js';
+import { NotificationsModule } from './notifications/notifications.module.js';
 
 @Module({
   imports: [
@@ -50,6 +51,7 @@ import { OwnerEarningModule } from './owner-earning/owner-earning.module.js';
     TechnicianAssignmentModule,
     PaymentModule,
     OwnerEarningModule,
+    NotificationsModule,
   ],
   controllers: [],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

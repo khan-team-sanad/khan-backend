@@ -1,9 +1,13 @@
-import { IsDate, IsEnum, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
-import { Type } from 'class-transformer';
+import { IsDate, IsEnum, IsInt, IsNotEmpty, IsOptional, IsString, MaxLength, IsArray, ArrayMinSize, ValidateNested } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
 import { DamageLevel } from '../../../../common/enums/damage_Level.js';
+import { parseItems } from './handover-booking.dto.js';
 
-// multipart/form-data with one `image` (the return photo of this copy, C69).
-export class ReturnBookingItemDto {
+export class ReturnItemDto {
+  @Type(() => Number)
+  @IsInt()
+  bookingItemId: number;
+
   @IsEnum(DamageLevel, { message: 'مستوى الضرر يجب أن يكون NONE أو MINOR أو MAJOR' })
   damageLevel: DamageLevel;
 
@@ -11,8 +15,17 @@ export class ReturnBookingItemDto {
   @IsString()
   @MaxLength(500)
   notes?: string;
+}
 
-  // Only for COLLECTION returns: when the driver picked the tool up, as he reported it (C53). Defaults to now.
+// One return for every copy still out. Photo i belongs to items[i].
+export class ReturnBookingDto {
+  @Transform(({ value }) => parseItems(value, ReturnItemDto))
+  @IsArray()
+  @ArrayMinSize(1)
+  @ValidateNested({ each: true })
+  items: ReturnItemDto[];
+
+  // Only for COLLECTION returns: when the driver picked the tools up (C53). Defaults to now.
   @IsOptional()
   @Type(() => Date)
   @IsDate()

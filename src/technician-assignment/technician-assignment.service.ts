@@ -7,9 +7,12 @@ import {
 import { PrismaService } from '../prisma/prisma.service.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { BookingStatus } from '../common/enums/booking_status.js';
+import { EnumRoles } from '../common/enums/enum_Roles.js';
+import { NotificationType } from '../common/enums/notification_type.js';
 import { PaymentType } from '../common/enums/payment_type.js';
 import { TechnicianAssignmentStatus } from '../common/enums/technician_assignment_status.js';
-import { BookingConfigService } from '../booking/booking-config.service.js';
+import { userStatus } from '../common/enums/user_status.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { PaymentService } from '../payment/payment.service.js';
 import { roundCash, sumBy } from '../booking/booking.pricing.js';
 import { technicianShare } from './technician.helpers.js';
@@ -28,14 +31,13 @@ const LIVE_BOOKING_STATUSES: BookingStatus[] = [BookingStatus.CONFIRMED, Booking
 export class TechnicianAssignmentService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly config: BookingConfigService,
     private readonly payment: PaymentService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   // ───────────── Technician ─────────────
 
-  // C108: an open request shows up when the booking is handed over (ACTIVE), or 30 minutes after
-  // confirmedAt, whichever comes first. C89: no notifications; technicians refresh this list.
+  // An open request shows up only after handover, while the booking is ACTIVE.
   async getOpenRequests(technicianId: number, q: FilterOpenRequestsDto) {
     const page = q.page ?? 1;
     const limit = q.limit ?? 10;
@@ -79,6 +81,7 @@ export class TechnicianAssignmentService {
       throw new BadRequestException('هذا الطلب غير متاح للقبول');
     }
 
+    await this.notifyCustomerAccepted(technicianId, id);
     return this.getMyJob(technicianId, id);
   }
 
@@ -217,7 +220,7 @@ export class TechnicianAssignmentService {
 
   // One transaction: mark the jobs paid and record one TECHNICIAN_PAYOUT movement (C22, C64).
   async pay(adminId: number, dto: PayTechnicianDto) {
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const jobs = await tx.technicianAssignment.findMany({
         where: {
           technicianId: dto.technicianId,
@@ -256,6 +259,22 @@ export class TechnicianAssignmentService {
         paidAmount: roundCash(total),
       };
     });
+
+    if (result.paidAmount > 0) {
+      await this.notifications.createNotification(dto.technicianId, {
+        type: NotificationType.PAYOUT_RECORDED,
+        title: 'تم تسجيل الدفعة',
+        message: `تم تسجيل دفعة بقيمة ${result.paidAmount} لحسابك.`,
+        data: {
+          recipientUserId: dto.technicianId,
+          paymentType: PaymentType.TECHNICIAN_PAYOUT,
+          amount: result.paidAmount,
+          jobsPaid: result.jobsPaid,
+        },
+      });
+    }
+
+    return result;
   }
 
   // C90: an accepted technician who never showed up. After the admin bans him, the request goes back
@@ -274,23 +293,108 @@ export class TechnicianAssignmentService {
       throw new BadRequestException('يمكن إعادة فتح الطلبات المقبولة فقط لحجز ما زال قائماً');
     }
 
+    await this.publishVisibleRequests({ id, resend: true });
     return this.findOne(id);
+  }
+
+  // Visible means the same rule as the open list: the booking has been handed over.
+  // resend is for a request that was accepted and then opened again.
+  async publishVisibleRequests(scope?: { id?: number; bookingId?: number; resend?: boolean }) {
+    const assignments = await this.prisma.technicianAssignment.findMany({
+      where: {
+        ...(scope?.id && { id: scope.id }),
+        ...(scope?.bookingId && { bookingId: scope.bookingId }),
+        status: TechnicianAssignmentStatus.OPEN,
+        technicianId: null,
+        booking: { status: BookingStatus.ACTIVE },
+      },
+      select: {
+        id: true,
+        technicianFee: true,
+        booking: { select: { id: true, code: true, customerId: true } },
+      },
+    });
+
+    for (const assignment of assignments) {
+      if (!scope?.resend) {
+        const sent = await this.prisma.notification.findFirst({
+          where: {
+            type: NotificationType.TECHNICIAN_REQUEST_AVAILABLE,
+            data: { path: ['assignmentId'], equals: assignment.id },
+          },
+          select: { id: true },
+        });
+        if (sent) continue;
+      }
+
+      const technicians = await this.prisma.user.findMany({
+        where: {
+          role: EnumRoles.TECHNICIAN,
+          status: userStatus.ACTIVE,
+          id: { not: assignment.booking.customerId },
+        },
+        select: { id: true },
+      });
+      if (technicians.length === 0) continue;
+
+      await this.notifications.notifyMany(
+        technicians.map((technician) => technician.id),
+        {
+          type: NotificationType.TECHNICIAN_REQUEST_AVAILABLE,
+          title: 'طلب فني متاح',
+          message: `طلب فني جديد للحجز ${assignment.booking.code}.`,
+          data: {
+            assignmentId: assignment.id,
+            bookingId: assignment.booking.id,
+            bookingCode: assignment.booking.code,
+            technicianFee: assignment.technicianFee,
+          },
+        },
+      );
+    }
+  }
+
+  private async notifyCustomerAccepted(technicianId: number, assignmentId: number) {
+    const [assignment, technician] = await Promise.all([
+      this.prisma.technicianAssignment.findUniqueOrThrow({
+        where: { id: assignmentId },
+        select: {
+          id: true,
+          status: true,
+          booking: { select: { id: true, code: true, customerId: true } },
+        },
+      }),
+      this.prisma.user.findUnique({
+        where: { id: technicianId },
+        select: { firstName: true, lastName: true },
+      }),
+    ]);
+    const technicianName = technician ? `${technician.firstName} ${technician.lastName}` : 'الفني';
+
+    await this.notifications.createNotification(assignment.booking.customerId, {
+      type: NotificationType.TECHNICIAN_ACCEPTED,
+      title: 'تم قبول طلب الفني',
+      message: `قبل ${technicianName} طلب الفني الخاص بحجزك.`,
+      data: {
+        assignmentId: assignment.id,
+        bookingId: assignment.booking.id,
+        bookingCode: assignment.booking.code,
+        technicianId,
+        technicianName,
+        status: assignment.status,
+      },
+    });
   }
 
   // ───────────── Helpers ─────────────
 
   private openWhere(technicianId: number): Prisma.TechnicianAssignmentWhereInput {
-    const visibleAfterConfirm = new Date(Date.now() - this.config.cancelWindowMinutes * 60_000);
-
     return {
       status: TechnicianAssignmentStatus.OPEN,
       technicianId: null,
       booking: {
         customerId: { not: technicianId },
-        OR: [
-          { status: BookingStatus.ACTIVE },
-          { status: BookingStatus.CONFIRMED, confirmedAt: { lte: visibleAfterConfirm } },
-        ],
+        status: BookingStatus.ACTIVE,
       },
     };
   }

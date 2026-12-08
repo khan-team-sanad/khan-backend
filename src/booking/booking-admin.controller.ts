@@ -17,7 +17,7 @@ import { BookingAdminService, INSPECTIONS_FOLDER } from './booking-admin.service
 import { HandoverBookingDto } from './dto/request/admin/handover-booking.dto.js';
 import { SetDriverDto } from './dto/request/admin/set-driver.dto.js';
 import { FilterBookingsAdminDto } from './dto/request/admin/filter-bookings-admin.dto.js';
-import { MarkItemLostDto, ReturnBookingItemDto } from './dto/request/admin/return-booking.dto.js';
+import { MarkItemLostDto, ReturnBookingDto } from './dto/request/admin/return-booking.dto.js';
 import { AdminCancelBookingDto } from './dto/request/admin/admin-cancel-booking.dto.js';
 import { SwapUnitDto } from './dto/request/admin/swap-unit.dto.js';
 
@@ -69,17 +69,22 @@ export class BookingAdminController {
     return this.bookingAdminService.handoverBooking(adminId, bookingId, dto, files);
   }
 
-  // multipart: damageLevel, notes?, actualReturnTime? + `image` (the return photo)
-  @Post(':id/items/:itemId/return')
-  @UploadFile({ fieldName: 'image', folder: INSPECTIONS_FOLDER, allowedTypes: PHOTO_TYPES, maxSizeMB: 5 })
-  returnItem(
+  // multipart: `items` (JSON array) + `images` (one photo per item, same order). One time for every copy.
+  @Post(':id/return')
+  @UploadFiles({
+    fieldName: 'images',
+    folder: INSPECTIONS_FOLDER,
+    allowedTypes: PHOTO_TYPES,
+    maxSizeMB: 5,
+    maxCount: 50,
+  })
+  returnBooking(
     @CurrentUser('id') adminId: number,
     @Param('id', ParseIntPipe) bookingId: number,
-    @Param('itemId', ParseIntPipe) itemId: number,
-    @Body() dto: ReturnBookingItemDto,
-    @UploadedFile() image: Express.Multer.File,
+    @Body() dto: ReturnBookingDto,
+    @UploadedFiles() files: Express.Multer.File[],
   ) {
-    return this.bookingAdminService.returnItem(adminId, bookingId, itemId, dto, image);
+    return this.bookingAdminService.returnBooking(adminId, bookingId, dto, files);
   }
 
   // multipart: notes + optional `image` (evidence)
