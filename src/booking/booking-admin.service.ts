@@ -14,6 +14,7 @@ import { ToolUnitStatus } from '../common/enums/toolUnit_status.js';
 import { BookingConfigService } from './booking-config.service.js';
 import { PaymentService } from '../payment/payment.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { TechnicianAssignmentService } from '../technician-assignment/technician-assignment.service.js';
 import { OwnerEarningService } from '../owner-earning/owner-earning.service.js';
 import { serializableTransaction } from '../common/utils/serializable-transaction.js';
 import { computeReturnTotals, rentalEndTime, roundCash, sumBy } from './booking.pricing.js';
@@ -60,6 +61,7 @@ export class BookingAdminService {
     private readonly payment: PaymentService,
     private readonly ownerEarning: OwnerEarningService,
     private readonly notifications: NotificationsService,
+    private readonly technicianAssignments: TechnicianAssignmentService,
   ) {}
 
   // ───────────────────────── Queries ─────────────────────────
@@ -310,6 +312,7 @@ export class BookingAdminService {
       message: 'تم تسليم الأدوات بنجاح، وبدأت مدة الإيجار الخاصة بحجزك الآن.',
       data: { bookingId },
     });
+    await this.technicianAssignments.publishVisibleRequests({ bookingId });
 
     return this.getBookingById(bookingId);
     
