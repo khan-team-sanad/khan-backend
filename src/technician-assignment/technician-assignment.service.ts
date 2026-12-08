@@ -386,6 +386,18 @@ export class TechnicianAssignmentService {
     });
   }
 
+  // Open requests a technician can see after handover.
+  // The customer exclusion is per technician, so the admin total does not apply it.
+  countOpenRequests() {
+    return this.prisma.technicianAssignment.count({
+      where: {
+        status: TechnicianAssignmentStatus.OPEN,
+        technicianId: null,
+        booking: { status: BookingStatus.ACTIVE },
+      },
+    });
+  }
+
   // ───────────── Helpers ─────────────
 
   private openWhere(technicianId: number): Prisma.TechnicianAssignmentWhereInput {
