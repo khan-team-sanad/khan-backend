@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma, NotificationType } from '../generated/prisma/client.js';
+import { Prisma } from '../generated/prisma/client.js';
+import { NotificationType } from '../common/enums/notification_type.js';
 import { NotificationsGateway } from './notifications.gateway.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
