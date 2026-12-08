@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PaymentType } from '../common/enums/payment_type.js';
@@ -48,37 +48,7 @@ export class PaymentService {
 
     if (!data.length) return;
 
-    await this.assertRefundWithinDeposit(tx, bookingId, data);
     await tx.payment.createMany({ data });
-  }
-
-  // A refund can never exceed the deposit really collected (C21).
-  private async assertRefundWithinDeposit(
-    tx: Prisma.TransactionClient,
-    bookingId: number | null,
-    data: { type: PaymentType; amount: number }[],
-  ) {
-    const refund = sumBy(
-      data.filter((d) => d.type === PaymentType.DEPOSIT_REFUND),
-      (d) => d.amount,
-    );
-    if (refund === 0 || bookingId === null) return;
-
-    if (refund > (await this.refundableDeposit(tx, bookingId))) {
-      throw new BadRequestException('مبلغ الاسترداد يتجاوز الوديعة المحصّلة');
-    }
-  }
-
-  // Deposit cash collected for a booking that has not been handed back yet.
-  async refundableDeposit(tx: Prisma.TransactionClient, bookingId: number) {
-    const sums = await tx.payment.groupBy({
-      by: ['type'],
-      where: { bookingId, type: { in: [PaymentType.DEPOSIT, PaymentType.DEPOSIT_REFUND] } },
-      _sum: { amount: true },
-    });
-    const sumOf = (type: PaymentType) => sums.find((s) => s.type === type)?._sum.amount ?? 0;
-
-    return sumOf(PaymentType.DEPOSIT) - sumOf(PaymentType.DEPOSIT_REFUND);
   }
 
   async findAll(q: FilterPaymentsDto) {

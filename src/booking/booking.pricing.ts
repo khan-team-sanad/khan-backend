@@ -125,6 +125,46 @@ export function isDepositKept(damageLevel: DamageLevel, protectionFee: number) {
   );
 }
 
+export interface ReturnChargeLine {
+  depositAmountAtBooking: number;
+  protectionFeeAtBooking: number;
+  dailyPriceAtBooking: number;
+  damageLevel: DamageLevel;
+}
+
+export interface ReturnLineCharge {
+  lateFee: number;
+  lateHours: number;
+  depositKept: boolean;
+}
+
+// Late fee and deposit decision for every returned line. No database and no services.
+// returnTimes[i] is the time line i actually came back.
+export function computeReturnTotals(
+  lines: ReturnChargeLine[],
+  endTime: Date,
+  returnTimes: Date[],
+  graceMinutes: number,
+) {
+  const perLine: ReturnLineCharge[] = lines.map((line, index) => {
+    const late = lateFeeFor(endTime, returnTimes[index], line.dailyPriceAtBooking, graceMinutes);
+    return {
+      lateFee: late.lateFee,
+      lateHours: late.lateHours,
+      depositKept: isDepositKept(line.damageLevel, line.protectionFeeAtBooking),
+    };
+  });
+
+  const lateTotal = sumBy(perLine, (line) => line.lateFee);
+  const refundTotal = sumBy(
+    lines.filter((_, index) => !perLine[index].depositKept),
+    (line) => line.depositAmountAtBooking,
+  );
+  const depositTotal = sumBy(lines, (line) => line.depositAmountAtBooking);
+
+  return { lateTotal, refundTotal, depositTotal, lines: perLine };
+}
+
 // The rental clock starts at handover (C99): hourly = N hours, daily = N × 24 hours.
 export function rentalEndTime(start: Date, rentalType: RentalType, duration: number) {
   const hours = rentalType === RentalType.HOURLY ? duration : duration * 24;

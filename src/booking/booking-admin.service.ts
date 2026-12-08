@@ -14,7 +14,7 @@ import { BookingConfigService } from './booking-config.service.js';
 import { PaymentService } from '../payment/payment.service.js';
 import { OwnerEarningService } from '../owner-earning/owner-earning.service.js';
 import { serializableTransaction } from '../common/utils/serializable-transaction.js';
-import { isDepositKept, lateFeeFor, rentalEndTime, roundCash, sumBy } from './booking.pricing.js';
+import { computeReturnTotals, rentalEndTime, roundCash, sumBy } from './booking.pricing.js';
 import { adminBookingDetailSelect, adminBookingListSelect } from './booking.select.js';
 import { SetDriverDto } from './dto/request/admin/set-driver.dto.js';
 import { FilterBookingsAdminDto } from './dto/request/admin/filter-bookings-admin.dto.js';
@@ -288,8 +288,8 @@ export class BookingAdminService {
 
   // ───────────────────────── Return ─────────────────────────
 
-  // Returns one copy (C69): late fee, deposit refund or keep, the copy back to AVAILABLE (C98).
-  // The booking becomes RETURNED when its last copy is closed.
+  // Returns one copy (C69): the line stores its own late fee and deposit decision.
+  // The booking's single LATE_FEE, DEPOSIT_REFUND, and TECHNICIAN_FEE rows are written when the last copy closes.
   async returnItem(
     adminId: number,
     bookingId: number,
@@ -306,18 +306,22 @@ export class BookingAdminService {
       const returnTime = this.resolveReturnTime(dto, item.booking);
       this.config.assertBusinessHours(returnTime);
 
-      const { lateHours, lateFee } = lateFeeFor(
+      const charge = computeReturnTotals(
+        [{
+          depositAmountAtBooking: item.depositAmountAtBooking,
+          protectionFeeAtBooking: item.protectionFeeAtBooking,
+          dailyPriceAtBooking: item.dailyPriceAtBooking,
+          damageLevel: dto.damageLevel,
+        }],
         item.booking.endTime!,
-        returnTime,
-        item.dailyPriceAtBooking,
+        [returnTime],
         this.config.lateGraceMinutes,
-      );
-      const kept = isDepositKept(dto.damageLevel, item.protectionFeeAtBooking);
+      ).lines[0];
 
       result = await this.prisma.$transaction(async (tx) => {
         const { count } = await tx.bookingItem.updateMany({
           where: { id: itemId, actualReturnTime: null },
-          data: { damageLevel: dto.damageLevel, actualReturnTime: returnTime, lateFee },
+          data: { damageLevel: dto.damageLevel, actualReturnTime: returnTime, lateFee: charge.lateFee },
         });
         if (count === 0) throw new ConflictException('تم إرجاع هذا العنصر مسبقاً');
 
@@ -337,23 +341,15 @@ export class BookingAdminService {
           data: { status: ToolUnitStatus.AVAILABLE },
         });
 
-        // Each refund is rounded on its own, so it is capped by what is left of the collected deposit.
-        let refund = 0;
-        if (!kept) {
-          const roundedDeposit = roundCash(item.depositAmountAtBooking);
-          const depositLeft = await this.payment.refundableDeposit(tx, bookingId);
-          refund = Math.min(roundedDeposit, depositLeft);
-        }
-
-        // C36: the late fee is paid in cash, never taken out of the deposit.
-        await this.payment.record(tx, bookingId, adminId, [
-          { type: PaymentType.LATE_FEE, amount: lateFee },
-          { type: PaymentType.DEPOSIT_REFUND, amount: refund },
-        ]);
-
         await this.closeIfAllReturned(tx, bookingId, adminId);
 
-        return { lateHours, lateFee: roundCash(lateFee), depositRefunded: refund, depositKept: kept };
+        const depositRefunded = charge.depositKept ? 0 : roundCash(item.depositAmountAtBooking);
+        return {
+          lateHours: charge.lateHours,
+          lateFee: roundCash(charge.lateFee),
+          depositRefunded,
+          depositKept: charge.depositKept,
+        };
       });
     } catch (error) {
       this.deleteFiles([image]);
@@ -527,6 +523,7 @@ export class BookingAdminService {
     return item;
   }
 
+  // The last open line closes the booking. A second close finds it already RETURNED and writes nothing.
   private async closeIfAllReturned(tx: Prisma.TransactionClient, bookingId: number, adminId: number) {
     const stillOut = await tx.bookingItem.count({ where: { bookingId, actualReturnTime: null } });
     if (stillOut !== 0) return;
@@ -535,23 +532,61 @@ export class BookingAdminService {
       where: { id: bookingId, status: BookingStatus.ACTIVE },
       data: { status: BookingStatus.RETURNED },
     });
-    if (count === 1) await this.settleTechnician(tx, bookingId, adminId);
+    if (count !== 1) return;
+
+    const booking = await tx.booking.findUnique({
+      where: { id: bookingId },
+      select: {
+        endTime: true,
+        bookingItems: {
+          select: {
+            depositAmountAtBooking: true,
+            protectionFeeAtBooking: true,
+            dailyPriceAtBooking: true,
+            damageLevel: true,
+            actualReturnTime: true,
+          },
+        },
+      },
+    });
+    if (!booking?.endTime || booking.bookingItems.some((item) => !item.damageLevel || !item.actualReturnTime)) {
+      throw new BadRequestException('لا يمكن تسوية الحجز قبل إغلاق كل النسخ');
+    }
+
+    const totals = computeReturnTotals(
+      booking.bookingItems.map((item) => ({
+        depositAmountAtBooking: item.depositAmountAtBooking,
+        protectionFeeAtBooking: item.protectionFeeAtBooking,
+        dailyPriceAtBooking: item.dailyPriceAtBooking,
+        damageLevel: item.damageLevel!,
+      })),
+      booking.endTime,
+      booking.bookingItems.map((item) => item.actualReturnTime!),
+      this.config.lateGraceMinutes,
+    );
+    if (totals.refundTotal > totals.depositTotal) {
+      throw new BadRequestException('مبلغ الاسترداد يتجاوز الوديعة المحصّلة');
+    }
+
+    const technicianFee = await this.technicianFeeOnReturn(tx, bookingId);
+    await this.payment.record(tx, bookingId, adminId, [
+      { type: PaymentType.LATE_FEE, amount: totals.lateTotal },
+      { type: PaymentType.TECHNICIAN_FEE, amount: technicianFee },
+      { type: PaymentType.DEPOSIT_REFUND, amount: totals.refundTotal },
+    ]);
   }
 
-  // C108: pay the technician fee once, on the return that closes the booking, and only when the job is COMPLETED.
-  // If the tools come back before the technician finishes, the request closes and nothing is charged.
-  private async settleTechnician(tx: Prisma.TransactionClient, bookingId: number, adminId: number) {
+  // Completed work is charged once, in the same record as the late fee and the deposit refund.
+  // Any other open request is cancelled and adds nothing.
+  private async technicianFeeOnReturn(tx: Prisma.TransactionClient, bookingId: number) {
     const assignment = await tx.technicianAssignment.findUnique({
       where: { bookingId },
       select: { id: true, status: true, technicianFee: true },
     });
-    if (!assignment) return;
+    if (!assignment) return 0;
 
     if (assignment.status === TechnicianAssignmentStatus.COMPLETED) {
-      await this.payment.record(tx, bookingId, adminId, [
-        { type: PaymentType.TECHNICIAN_FEE, amount: assignment.technicianFee },
-      ]);
-      return;
+      return assignment.technicianFee;
     }
 
     if (
@@ -563,6 +598,8 @@ export class BookingAdminService {
         data: { status: TechnicianAssignmentStatus.CANCELLED },
       });
     }
+
+    return 0;
   }
 
   // Self returns happen now. For COLLECTION the admin enters the driver's pickup time (C53).
