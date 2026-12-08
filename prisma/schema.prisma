@@ -89,6 +89,14 @@ enum PaymentType {
   OWNER_PAYOUT
 }
 
+enum NotificationType {
+  HANDOVER_COMPLETED
+  BOOKING_RETURNED
+  TECHNICIAN_REQUEST_AVAILABLE
+  TECHNICIAN_ACCEPTED
+  PAYOUT_RECORDED
+}
+
 // ==================== MODELS ====================
 
 model User {
@@ -113,7 +121,7 @@ model User {
   receivedPayments      Payment[]              @relation("PaymentRecipient")
   createdPayments       Payment[]              @relation("PaymentCreator")
   updatedSettings       Setting[]              @relation("SettingUpdater")
-
+  notifications Notification[]
   @@index([role, status])
 }
 
@@ -418,4 +426,23 @@ model Setting {
 
   // Relations
   updatedByAdmin User @relation("SettingUpdater", fields: [updatedByAdminId], references: [id], onDelete: Restrict)
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id])
+
+  type      NotificationType
+  title     String
+  message   String
+
+  data      Json?
+
+  isRead    Boolean  @default(false)
+
+  createdAt DateTime @default(now())
+
+  @@index([userId, isRead, createdAt])
 }
