@@ -34,8 +34,8 @@ export class TechnicianAssignmentService {
 
   // ───────────── Technician ─────────────
 
-  // C100: a request is hidden for the customer's cancel window (createdAt + 30 min ≤ now), filtered in the
-  // query itself so no scheduler is needed. C89: no notifications; technicians refresh this list.
+  // C108: an open request shows up when the booking is handed over (ACTIVE), or 30 minutes after
+  // confirmedAt, whichever comes first. C89: no notifications; technicians refresh this list.
   async getOpenRequests(technicianId: number, q: FilterOpenRequestsDto) {
     const page = q.page ?? 1;
     const limit = q.limit ?? 10;
@@ -74,7 +74,7 @@ export class TechnicianAssignmentService {
       });
       if (!existing) throw new NotFoundException('الطلب غير موجود');
       if (existing.status === TechnicianAssignmentStatus.ACCEPTED) {
-        throw new ConflictException('تم قبول هذا الطلب من قِبل فني آخر');
+        throw new ConflictException('تم أخذ الطلب');
       }
       throw new BadRequestException('هذا الطلب غير متاح للقبول');
     }
@@ -113,21 +113,21 @@ export class TechnicianAssignmentService {
     return this.withShare(job);
   }
 
-  // C18: there is no cancel for the technician; after the work he marks the job COMPLETED (spec 4.2).
-  // The work happens with the tool, so the booking must already be handed over.
+  // C108: the technician finishes only while the tools are out (ACTIVE). If the admin already
+  // recorded the return, the job is closed with no pay and this call does nothing.
   async complete(technicianId: number, id: number) {
     const { count } = await this.prisma.technicianAssignment.updateMany({
       where: {
         id,
         technicianId,
         status: TechnicianAssignmentStatus.ACCEPTED,
-        booking: { status: { in: [BookingStatus.ACTIVE, BookingStatus.RETURNED] } },
+        booking: { status: BookingStatus.ACTIVE },
       },
       data: { status: TechnicianAssignmentStatus.COMPLETED, completedAt: new Date() },
     });
 
     if (count === 0) {
-      throw new BadRequestException('لا يمكن إتمام هذا الطلب (يجب أن يكون مقبولاً وأن تكون الأدوات قد سُلِّمت)');
+      throw new BadRequestException('لا يمكن إتمام المهمة إلا أثناء تسليم الأدوات، وقبل أن تؤكد الإدارة الإرجاع');
     }
 
     return this.getMyJob(technicianId, id);
@@ -280,20 +280,39 @@ export class TechnicianAssignmentService {
   // ───────────── Helpers ─────────────
 
   private openWhere(technicianId: number): Prisma.TechnicianAssignmentWhereInput {
+    const visibleAfterConfirm = new Date(Date.now() - this.config.cancelWindowMinutes * 60_000);
+
     return {
       status: TechnicianAssignmentStatus.OPEN,
       technicianId: null,
-      createdAt: { lte: this.config.technicianVisibleBefore() },
-      booking: { status: { in: LIVE_BOOKING_STATUSES }, customerId: { not: technicianId } },
+      booking: {
+        customerId: { not: technicianId },
+        OR: [
+          { status: BookingStatus.ACTIVE },
+          { status: BookingStatus.CONFIRMED, confirmedAt: { lte: visibleAfterConfirm } },
+        ],
+      },
     };
   }
 
   // Decimal → number, plus the technician's own share of the fee (C64).
-  private withShare<T extends { technicianFee: number; commissionRateAtBooking: Prisma.Decimal }>(row: T) {
+  // booking.bookingItems stays the field the client already reads, and holds only the chosen tools.
+  private withShare<
+    T extends {
+      technicianFee: number;
+      commissionRateAtBooking: Prisma.Decimal;
+      tools?: { tool: { id: number; name: string } }[];
+      booking?: object;
+    },
+  >(row: T) {
+    const { tools, ...rest } = row;
+    const bookingItems = (tools ?? []).map((entry) => ({ tool: entry.tool }));
+
     return {
-      ...row,
+      ...rest,
       commissionRateAtBooking: Number(row.commissionRateAtBooking),
       technicianShare: technicianShare(row.technicianFee, row.commissionRateAtBooking),
+      ...(row.booking ? { booking: { ...row.booking, bookingItems } } : {}),
     };
   }
 }

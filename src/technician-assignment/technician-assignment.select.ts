@@ -1,8 +1,8 @@
 import { Prisma } from '../generated/prisma/client.js';
 
 const personSelect = { id: true, firstName: true, lastName: true, phone: true } as const;
-const toolsSelect = {
-  bookingItems: { select: { tool: { select: { id: true, name: true } } } },
+const chosenToolsSelect = {
+  tools: { select: { tool: { select: { id: true, name: true } } } },
 } as const;
 
 export const customerAssignmentSelect = {
@@ -16,6 +16,7 @@ export const openRequestSelect = {
   technicianFee: true,
   commissionRateAtBooking: true,
   createdAt: true,
+  ...chosenToolsSelect,
   booking: {
     select: {
       id: true,
@@ -25,7 +26,6 @@ export const openRequestSelect = {
       duration: true,
       confirmedAt: true,
       deliveryMethod: true,
-      ...toolsSelect,
     },
   },
 } satisfies Prisma.TechnicianAssignmentSelect;
@@ -40,11 +40,11 @@ export const jobSelect = {
   completedAt: true,
   paidAt: true,
   createdAt: true,
+  ...chosenToolsSelect,
   booking: {
     select: {
       id: true, code: true, status: true, rentalType: true, duration: true,
       startTime: true, endTime: true, deliveryMethod: true,
-      ...toolsSelect,
       customer: { select: personSelect },
       delivery: { select: { addressText: true, latitude: true, longitude: true } },
     },

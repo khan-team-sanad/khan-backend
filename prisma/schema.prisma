@@ -165,6 +165,7 @@ model Tool {
   images       ToolImage[]
   packageTools PackageTool[]
   bookingItems BookingItem[]
+  technicianAssignmentTools TechnicianAssignmentTool[]
 
   @@index([categoryId, isActive])
   @@index([isActive])
@@ -354,9 +355,21 @@ model TechnicianAssignment {
   // Relations
   booking    Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
   technician User?   @relation("TechnicianUser", fields: [technicianId], references: [id], onDelete: SetNull)
+  tools      TechnicianAssignmentTool[]
 
   @@index([status, createdAt])
   @@index([technicianId, status])
+}
+
+// Tools the customer picked for this request. One row per tool, not per copy.
+model TechnicianAssignmentTool {
+  assignmentId Int
+  toolId       Int
+
+  assignment TechnicianAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  tool       Tool                 @relation(fields: [toolId], references: [id], onDelete: Restrict)
+
+  @@id([assignmentId, toolId])
 }
 
 model OwnerEarning {

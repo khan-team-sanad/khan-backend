@@ -51,10 +51,12 @@ export async function getToolsAvailability(prisma: PrismaService, toolIds: numbe
   const expectedAt = await nextExpectedReturn(prisma, unavailableIds, now);
 
   for (const id of toolIds) {
-    const availableCount = free.get(id) ?? 0;
+    // C108: the catalog count is every AVAILABLE copy. A copy sitting in a cart is still AVAILABLE, so it stays in this number.
     const inCartCount = held.get(id) ?? 0;
+    const availableCount = (free.get(id) ?? 0) + inCartCount;
+    const freeCount = availableCount - inCartCount;
     const availabilityStatus =
-      availableCount > 0
+      freeCount > 0
         ? AvailabilityStatus.AVAILABLE
         : inCartCount > 0
           ? AvailabilityStatus.IN_CART

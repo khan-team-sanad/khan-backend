@@ -86,6 +86,7 @@ export const bookingDetailSelect = {
     select: {
       status: true,
       technicianFee: true,
+      tools: { select: { tool: { select: { id: true, name: true } } } },
       technician: { select: { firstName: true, lastName: true, phone: true } },
     },
   },

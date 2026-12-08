@@ -27,8 +27,8 @@ export const INSPECTIONS_FOLDER = 'inspections';
 
 const MINUTE = 60_000;
 
-// A technician request that still has to be paid for at handover.
-const LIVE_TECHNICIAN_STATUSES: TechnicianAssignmentStatus[] = [
+// An unfinished request. Cancel closes it. A completed job is settled at return, not here.
+const OPEN_TECHNICIAN_STATUSES: TechnicianAssignmentStatus[] = [
   TechnicianAssignmentStatus.OPEN,
   TechnicianAssignmentStatus.ACCEPTED,
 ];
@@ -269,21 +269,13 @@ export class BookingAdminService {
         const deliveryFee = booking.delivery?.deliveryAmount ?? 0;
         const collectionFee = booking.delivery?.collectionAmount ?? 0;
 
-        const technician = booking.technicianAssignment;
-        let technicianFee = 0;
-        const technicianStillDue =
-          technician && LIVE_TECHNICIAN_STATUSES.includes(technician.status);
-        if (technicianStillDue) {
-          technicianFee = technician.technicianFee;
-        }
-
+        // C108: the technician fee is not collected at handover. It is collected at return, and only if the job was completed.
         await this.payment.record(tx, bookingId, adminId, [
           { type: PaymentType.RENT, amount: booking.rentalTotal },
           { type: PaymentType.DEPOSIT, amount: depositTotal },
           { type: PaymentType.PROTECTION_FEE, amount: protectionTotal },
           { type: PaymentType.DELIVERY_FEE, amount: deliveryFee },
           { type: PaymentType.COLLECTION_FEE, amount: collectionFee },
-          { type: PaymentType.TECHNICIAN_FEE, amount: technicianFee },
         ]);
       });
     } catch (error) {
@@ -359,7 +351,7 @@ export class BookingAdminService {
           { type: PaymentType.DEPOSIT_REFUND, amount: refund },
         ]);
 
-        await this.closeIfAllReturned(tx, bookingId);
+        await this.closeIfAllReturned(tx, bookingId, adminId);
 
         return { lateHours, lateFee: roundCash(lateFee), depositRefunded: refund, depositKept: kept };
       });
@@ -406,7 +398,7 @@ export class BookingAdminService {
           data: { status: ToolUnitStatus.LOST },
         });
 
-        await this.closeIfAllReturned(tx, bookingId);
+        await this.closeIfAllReturned(tx, bookingId, adminId);
       });
     } catch (error) {
       this.deleteFiles([image]);
@@ -468,7 +460,7 @@ export class BookingAdminService {
       });
 
       await tx.technicianAssignment.updateMany({
-        where: { bookingId, status: { in: LIVE_TECHNICIAN_STATUSES } },
+        where: { bookingId, status: { in: OPEN_TECHNICIAN_STATUSES } },
         data: { status: TechnicianAssignmentStatus.CANCELLED },
       });
     });
@@ -535,12 +527,40 @@ export class BookingAdminService {
     return item;
   }
 
-  private async closeIfAllReturned(tx: Prisma.TransactionClient, bookingId: number) {
+  private async closeIfAllReturned(tx: Prisma.TransactionClient, bookingId: number, adminId: number) {
     const stillOut = await tx.bookingItem.count({ where: { bookingId, actualReturnTime: null } });
-    if (stillOut === 0) {
-      await tx.booking.updateMany({
-        where: { id: bookingId, status: BookingStatus.ACTIVE },
-        data: { status: BookingStatus.RETURNED },
+    if (stillOut !== 0) return;
+
+    const { count } = await tx.booking.updateMany({
+      where: { id: bookingId, status: BookingStatus.ACTIVE },
+      data: { status: BookingStatus.RETURNED },
+    });
+    if (count === 1) await this.settleTechnician(tx, bookingId, adminId);
+  }
+
+  // C108: pay the technician fee once, on the return that closes the booking, and only when the job is COMPLETED.
+  // If the tools come back before the technician finishes, the request closes and nothing is charged.
+  private async settleTechnician(tx: Prisma.TransactionClient, bookingId: number, adminId: number) {
+    const assignment = await tx.technicianAssignment.findUnique({
+      where: { bookingId },
+      select: { id: true, status: true, technicianFee: true },
+    });
+    if (!assignment) return;
+
+    if (assignment.status === TechnicianAssignmentStatus.COMPLETED) {
+      await this.payment.record(tx, bookingId, adminId, [
+        { type: PaymentType.TECHNICIAN_FEE, amount: assignment.technicianFee },
+      ]);
+      return;
+    }
+
+    if (
+      assignment.status === TechnicianAssignmentStatus.OPEN ||
+      assignment.status === TechnicianAssignmentStatus.ACCEPTED
+    ) {
+      await tx.technicianAssignment.update({
+        where: { id: assignment.id },
+        data: { status: TechnicianAssignmentStatus.CANCELLED },
       });
     }
   }
@@ -589,19 +609,12 @@ export class BookingAdminService {
 
   // What the customer pays at the counter, each movement rounded on its own like its Payment row.
   private amountDueAtHandover(booking: BookingDetail) {
-    const technician = booking.technicianAssignment;
-    let technicianFee = 0;
-    if (technician && LIVE_TECHNICIAN_STATUSES.includes(technician.status)) {
-      technicianFee = technician.technicianFee;
-    }
-
     const amounts = [
       booking.rentalTotal,
       sumBy(booking.bookingItems, (i) => i.depositAmountAtBooking),
       sumBy(booking.bookingItems, (i) => i.protectionFeeAtBooking),
       booking.delivery?.deliveryAmount ?? 0,
       booking.delivery?.collectionAmount ?? 0,
-      technicianFee,
     ];
 
     let total = 0;

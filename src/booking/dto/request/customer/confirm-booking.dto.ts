@@ -1,4 +1,4 @@
-import { IsBoolean, IsEnum, IsInt, IsOptional, Min } from 'class-validator';
+import { IsArray, IsBoolean, IsEnum, IsInt, IsOptional, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 import { RentalType } from '../../../../common/enums/rental_type.js';
 
@@ -15,8 +15,15 @@ export class ConfirmBookingDto {
   @IsBoolean({ message: 'حقل الحماية يجب أن يكون قيمة منطقية' })
   withProtection?: boolean = false;
 
-  // "Add a technician" (C87): the fee is the sum of Tool.technicianFee of the distinct tools.
   @IsOptional()
   @IsBoolean({ message: 'حقل طلب الفني يجب أن يكون قيمة منطقية' })
   withTechnician?: boolean = false;
+
+  // The tools this booking should include a technician for. Empty means no technician.
+  @IsOptional()
+  @IsArray()
+  @Type(() => Number)
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  technicianToolIds?: number[];
 }

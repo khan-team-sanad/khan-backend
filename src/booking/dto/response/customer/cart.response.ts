@@ -36,9 +36,10 @@ export interface CartChangedNotice {
   splitPackages: { packageId: number; name: string }[];
 }
 
-// Technician preview on the cart (C87).
+// Tools the customer may tick on confirm. A tool with no fee is listed under unsupportedTools and is simply not offered.
 export interface TechnicianPreview {
   fee: number;
   available: boolean;
+  selectableTools: { id: number; name: string; technicianFee: number }[];
   unsupportedTools: string[];
 }

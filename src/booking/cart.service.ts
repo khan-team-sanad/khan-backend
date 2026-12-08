@@ -36,7 +36,7 @@ import {
   sumBy,
   tripFee,
 } from './booking.pricing.js';
-import { distinctTools, toolsFee } from '../technician-assignment/technician.helpers.js';
+import { distinctTools } from '../technician-assignment/technician.helpers.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -164,9 +164,14 @@ export class CartService {
 
   // Placing a booking is allowed at any hour; business hours only limit handover and return (C94).
   async confirmBooking(customerId: number, dto: ConfirmBookingDto) {
+    const technicianToolIds = [...new Set(dto.technicianToolIds ?? [])];
+    if (dto.withTechnician && technicianToolIds.length === 0) {
+      throw new BadRequestException('حدد الأدوات التي تريد لها فنياً');
+    }
+
     const [protectionPercent, technicianRate] = await Promise.all([
       dto.withProtection ? this.config.setting(SettingKey.PROTECTION_FEE_PERCENT) : 0,
-      dto.withTechnician ? this.config.setting(SettingKey.TECHNICIAN_COMMISSION_PERCENT) : 0,
+      technicianToolIds.length ? this.config.setting(SettingKey.TECHNICIAN_COMMISSION_PERCENT) : 0,
     ]);
 
     const result = await serializableTransaction(this.prisma, async (tx) => {
@@ -184,7 +189,9 @@ export class CartService {
       const { unitIds, notice } = await this.secureCart(tx, cart);
       if (notice) return { notice };
 
-      const technicianFee = dto.withTechnician ? this.technicianFeeFor(cart.bookingItems) : null;
+      const technician = technicianToolIds.length
+        ? this.technicianFeeFor(cart.bookingItems, technicianToolIds)
+        : null;
 
       await this.rentUnits(tx, unitIds);
       const rentalTotal = await this.priceCart(tx, cart, dto, protectionPercent);
@@ -202,13 +209,13 @@ export class CartService {
         },
       });
 
-      // C87, C100: hidden from technicians until the customer's cancel window has passed.
-      if (technicianFee !== null) {
+      if (technician) {
         await tx.technicianAssignment.create({
           data: {
             bookingId: cart.id,
-            technicianFee,
+            technicianFee: technician.fee,
             commissionRateAtBooking: technicianRate,
+            tools: { create: technician.tools.map((tool) => ({ toolId: tool.id })) },
           },
         });
       }
@@ -228,21 +235,22 @@ export class CartService {
     return booking ? { ...booking, statusMessage: handoverStatusMessage(booking) } : booking;
   }
 
-  // C87: once per distinct tool (a tool in a package and as a single line counts once).
-  // A tool without a technician fee blocks the request.
-  private technicianFeeFor(items: ConfirmCart['bookingItems']) {
-    const { fee, unsupported } = toolsFee(
-      distinctTools(items.map((i) => ({ id: i.toolId, ...i.tool }))),
+  // The fee covers only the tools the customer picked, once each. Other cart tools are left alone.
+  private technicianFeeFor(items: ConfirmCart['bookingItems'], toolIds: number[]) {
+    const inCart = new Map(
+      distinctTools(items.map((item) => ({ id: item.toolId, ...item.tool }))).map((tool) => [tool.id, tool]),
     );
 
-    if (unsupported.length > 0) {
-      throw new BadRequestException({
-        message: 'لا يمكن طلب فني لأن بعض الأدوات لا تدعم خدمة الفني',
-        unsupportedTools: unsupported,
-      });
-    }
+    const tools = toolIds.map((id) => {
+      const tool = inCart.get(id);
+      if (!tool) throw new BadRequestException('إحدى الأدوات المختارة ليست ضمن السلة');
+      if (tool.technicianFee <= 0) {
+        throw new BadRequestException(`لا تتوفر خدمة فني للأداة ${tool.name}`);
+      }
+      return tool;
+    });
 
-    return fee;
+    return { fee: sumBy(tools, (tool) => tool.technicianFee), tools };
   }
 
   // Re-checks every cart line before renting (C82, C95, C14):
@@ -718,10 +726,20 @@ export class CartService {
     };
   }
 
-  // Shown before confirm (C87): what "add a technician" would cost, and whether it is possible.
+  // selectableTools are the ones the customer can tick. A tool with no fee does not block the booking.
   private technicianPreview(cart: Cart): TechnicianPreview {
-    const { fee, unsupported } = toolsFee(distinctTools(cart.bookingItems.map((i) => i.tool)));
-    return { fee: roundCash(fee), available: unsupported.length === 0, unsupportedTools: unsupported };
+    const tools = distinctTools(cart.bookingItems.map((item) => item.tool));
+    const selectable = tools.filter((tool) => tool.technicianFee > 0);
+    return {
+      fee: roundCash(sumBy(selectable, (tool) => tool.technicianFee)),
+      available: selectable.length > 0,
+      selectableTools: selectable.map((tool) => ({
+        id: tool.id,
+        name: tool.name,
+        technicianFee: tool.technicianFee,
+      })),
+      unsupportedTools: tools.filter((tool) => tool.technicianFee <= 0).map((tool) => tool.name),
+    };
   }
 
   private holdInfo(expiresAt: Date | null): CartHold {
