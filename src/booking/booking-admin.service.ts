@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import * as fs from 'fs';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { Prisma } from '../generated/prisma/client.js';
+import { NotificationType, Prisma } from '../generated/prisma/client.js';
 import { BookingStatus } from '../common/enums/booking_status.js';
 import { CancelReason } from '../common/enums/cancel_reason.js';
 import { DamageLevel } from '../common/enums/damage_Level.js';
@@ -12,6 +12,7 @@ import { TechnicianAssignmentStatus } from '../common/enums/technician_assignmen
 import { ToolUnitStatus } from '../common/enums/toolUnit_status.js';
 import { BookingConfigService } from './booking-config.service.js';
 import { PaymentService } from '../payment/payment.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { OwnerEarningService } from '../owner-earning/owner-earning.service.js';
 import { serializableTransaction } from '../common/utils/serializable-transaction.js';
 import { computeReturnTotals, rentalEndTime, roundCash, sumBy } from './booking.pricing.js';
@@ -42,6 +43,7 @@ export class BookingAdminService {
     private readonly config: BookingConfigService,
     private readonly payment: PaymentService,
     private readonly ownerEarning: OwnerEarningService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   // ───────────────────────── Queries ─────────────────────────
@@ -180,12 +182,14 @@ export class BookingAdminService {
     dto: HandoverBookingDto,
     files: Express.Multer.File[],
   ) {
+    let customerId: number;
     try {
       this.config.assertBusinessHours();
 
       const booking = await this.prisma.booking.findUnique({
         where: { id: bookingId },
         select: {
+          customerId: true,
           status: true,
           rentalType: true,
           duration: true,
@@ -207,6 +211,7 @@ export class BookingAdminService {
       });
 
       if (!booking) throw new NotFoundException('الحجز غير موجود');
+      customerId = booking.customerId;
       if (booking.status !== BookingStatus.CONFIRMED) {
         throw new BadRequestException('يمكن تسليم الحجوزات المؤكدة فقط');
       }
@@ -282,6 +287,13 @@ export class BookingAdminService {
       this.deleteFiles(files);
       throw error;
     }
+
+    await this.notifications.createNotification(customerId, {
+      type: NotificationType.HANDOVER_COMPLETED,
+      title: 'بدأ الإيجار!',
+      message: 'تم تسليم الأدوات بنجاح، وبدأت مدة الإيجار الخاصة بحجزك الآن.',
+      data: { bookingId },
+    });
 
     return this.getBookingById(bookingId);
   }
